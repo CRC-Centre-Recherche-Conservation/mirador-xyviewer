@@ -111,11 +111,20 @@ export function useLinkController(params: LinkControllerParams): {
     return annotationTitle(index.entries.get(baseAnnotationId(annotationId))?.resource, prefs);
   }, []);
 
-  const frame = useCallback((boxes: Box[], pan: boolean) => {
+  // Canvas an annotation's zone is on: its own target when the index knows it, else the panel's.
+  const zoneCanvas = useCallback((annotationId: string): string | undefined => {
     const p = latest.current;
-    if (!p.canvasId) return;
+    return p.index.entries.get(baseAnnotationId(annotationId))?.canvasId ?? p.canvasId;
+  }, []);
+
+  const frame = useCallback((boxes: Box[], pan: boolean, canvasId: string | undefined) => {
+    const p = latest.current;
+    if (!canvasId) return;
     const state = store?.getState();
-    const offset = canvasPlacement(state, p.windowId, p.canvasId) ?? { x: 0, y: 0, scale: 1 };
+    const placed = canvasPlacement(state, p.windowId, canvasId);
+    // A zone on a canvas the window does not show cannot be framed.
+    if (!placed && canvasId !== p.canvasId) return;
+    const offset = placed ?? { x: 0, y: 0, scale: 1 };
     const aspect = containerAspect(p.windowId);
     if (pan) {
       const view = (state as StateShape | undefined)?.viewers?.[p.windowId];
@@ -133,8 +142,8 @@ export function useLinkController(params: LinkControllerParams): {
     p.selectAnnotation?.(p.windowId, annotationId);
     if (!panIntoView) return;
     const box = annotationBounds(p.annotationResources[annotationId]);
-    if (box) frame([box], true);
-  }, [frame]);
+    if (box) frame([box], true, zoneCanvas(annotationId));
+  }, [frame, zoneCanvas]);
 
   const navigate = useCallback((to: { annotationId: string; canvasId?: string }) => {
     const p = latest.current;
@@ -215,20 +224,25 @@ export function useLinkController(params: LinkControllerParams): {
 
   const showAll = useCallback((ownerId: string) => {
     const p = latest.current;
-    const ids = [ownerId, ...linkedIdsOnCanvas(p.index, ownerId, p.canvasAnnotationIds)];
+    const canvasId = zoneCanvas(ownerId);
+    // Zones of another canvas have their own coordinates: they are left out of the frame.
+    const ids = [ownerId, ...linkedIdsOnCanvas(p.index, ownerId, p.canvasAnnotationIds)].filter((id) => zoneCanvas(id) === canvasId);
     const boxes = ids.map((id) => annotationBounds(p.annotationResources[id])).filter((b): b is Box => !!b);
-    if (boxes.length > 0) frame(boxes, false);
-  }, [frame]);
+    if (boxes.length > 0) frame(boxes, false, canvasId);
+  }, [frame, zoneCanvas]);
 
   const zoomTo = useCallback((annotationId: string) => {
     const box = annotationBounds(latest.current.annotationResources[annotationId]);
-    if (box) frame([box], false);
-  }, [frame]);
+    if (box) frame([box], false, zoneCanvas(annotationId));
+  }, [frame, zoneCanvas]);
 
-  const hasZone = useCallback(
-    (annotationId: string) => !!annotationBounds(latest.current.annotationResources[annotationId]),
-    [],
-  );
+  // A zone the window can frame: it has bounds and its canvas is one of those shown.
+  const hasZone = useCallback((annotationId: string) => {
+    const p = latest.current;
+    const canvasId = zoneCanvas(annotationId);
+    const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : [p.canvasId];
+    return !!canvasId && shown.includes(canvasId) && !!annotationBounds(p.annotationResources[annotationId]);
+  }, [zoneCanvas]);
 
   const { windowId, canvasId, index, canvasAnnotationIds, hiddenIds, subtitleLabel } = params;
   const context = useMemo<LinkContextValue>(
