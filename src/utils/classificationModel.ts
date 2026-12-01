@@ -24,7 +24,7 @@ import {
   srSourceId,
   stringPurposes,
 } from '../types/iiif';
-import { pickChoiceItem, selectLanguageVariants } from '../components/AnnotationBodyRenderer';
+import { pickChoiceItem, selectLanguageVariants } from './bodySelection';
 import { getLocalizedString } from './localization';
 import { baseAnnotationId } from './linkIndex';
 import { hostGroupName, lastSegment, schemeName, type PropertyGroupOf } from './termFacets';

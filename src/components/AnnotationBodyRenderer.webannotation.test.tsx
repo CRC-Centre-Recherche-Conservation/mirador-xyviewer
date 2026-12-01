@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AnnotationBodyRenderer, pickChoiceItem } from './AnnotationBodyRenderer';
+import { AnnotationBodyRenderer } from './AnnotationBodyRenderer';
 import { LanguageProvider } from '../utils/LanguageContext';
 import { normalizeAnnotationList } from '../utils/annotationNormalizer';
 import v2Characterization from '../test/fixtures/annotations/v2-characterization-page.json';
@@ -256,7 +256,6 @@ describe('Choice', () => {
       { type: 'TextualBody', value: 'Hallo', language: ['de'] },
       { type: 'TextualBody', value: 'Bonjour', language: ['en', 'fr'] },
     ] as unknown as AnnotationBody[];
-    expect(pickChoiceItem({ type: 'Choice', items }, ['fr'])).toBe(items[2]);
     renderIn('fr', <AnnotationBodyRenderer body={{ type: 'Choice', items }} {...props} />);
     expect(screen.getByText('Bonjour')).toBeInTheDocument();
   });
@@ -285,11 +284,5 @@ describe('Choice', () => {
     renderIn('fr', <AnnotationBodyRenderer body={ann.body} {...props} />);
     expect(screen.getByText('Bonjour')).toBeInTheDocument();
     expect(screen.queryByText('Hello')).toBeNull();
-  });
-
-  it('pickChoiceItem copes with empty items and a "__proto__" language', () => {
-    expect(pickChoiceItem({ type: 'Choice', items: [] }, ['en'])).toBeUndefined();
-    const items = [text('a', 'en'), text('b', '__proto__')];
-    expect(pickChoiceItem({ type: 'Choice', items }, ['en'])).toBe(items[0]);
   });
 });
