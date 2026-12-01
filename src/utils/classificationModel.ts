@@ -9,7 +9,6 @@
 import type {
   AnnotationBody,
   IIIFAnnotation,
-  SeeAlsoEntry,
   SpecificResourceBody,
   TextualBody,
 } from '../types/iiif';
@@ -28,7 +27,8 @@ import { pickChoiceItem, selectLanguageVariants } from './bodySelection';
 import { getLocalizedString } from './localization';
 import { baseAnnotationId } from './linkIndex';
 import { hostGroupName, lastSegment, schemeName, type PropertyGroupOf } from './termFacets';
-import { decodeEntities, isValidUrl, stripTags } from './security';
+import { decodeEntities, stripTags } from './security';
+import { collectResourceLinks } from './resourceLinks';
 
 export type ClassificationKind = 'classifying' | 'identifying';
 
@@ -277,37 +277,27 @@ function dedupe(terms: Term[]): Term[] {
   return terms.filter((t) => (seen.has(t.key) ? false : (seen.add(t.key), true)));
 }
 
-const asList = <T,>(v: T | T[] | undefined): T[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-
-function entryUrl(e: SeeAlsoEntry | undefined): string {
-  const id = e && typeof e === 'object' ? e.id : undefined;
-  const url = typeof id === 'string' ? id : id && typeof id === 'object' ? id.url : '';
-  return typeof url === 'string' && isValidUrl(url) ? url : '';
-}
-
-/** Report page: `homepage`, else a `text/html` seeAlso. Other seeAlso entries become menu links. */
+/** Report page: `homepage`, else a `text/html` seeAlso. Other rendering and seeAlso links become menu links. */
 function webLinks(
   annotation: IIIFAnnotation,
   prefs: string[],
 ): { report?: ClassificationLink; links: ClassificationLink[] } {
   const title = getLocalizedString(annotation.label, prefs);
-  const see = asList(annotation.seeAlso).filter((e) => e && typeof e === 'object');
-  const home = asList(annotation.homepage).filter((e) => e && typeof e === 'object');
-  const isHtml = (e: SeeAlsoEntry) => e.format === 'text/html';
+  const all = collectResourceLinks(annotation, { prefs });
 
-  const reportEntry = home.find((e) => entryUrl(e)) ?? see.find((e) => isHtml(e) && entryUrl(e));
+  const reportLink =
+    all.find((l) => l.source === 'homepage') ?? all.find((l) => l.source === 'seeAlso' && l.item.format === 'text/html');
   let report: ClassificationLink | undefined;
-  if (reportEntry) {
-    const label = getLocalizedString(reportEntry.label, prefs);
-    report = { href: entryUrl(reportEntry), label: label && label !== title ? label : '' };
+  if (reportLink) {
+    const label = getLocalizedString(reportLink.item.label, prefs);
+    report = { href: reportLink.url, label: label && label !== title ? label : '' };
   }
 
   const links: ClassificationLink[] = [];
-  for (const e of see) {
-    const href = entryUrl(e);
-    if (!href || e === reportEntry) continue;
-    const type = typeof e.type === 'string' ? e.type : '';
-    links.push({ href, label: getLocalizedString(e.label, prefs) || type || lastSegment(href) });
+  for (const l of all) {
+    if (l === reportLink || l.source === 'homepage') continue;
+    const type = typeof l.item.type === 'string' ? l.item.type : '';
+    links.push({ href: l.url, label: getLocalizedString(l.item.label, prefs) || type || lastSegment(l.url) });
   }
   return { report, links };
 }
