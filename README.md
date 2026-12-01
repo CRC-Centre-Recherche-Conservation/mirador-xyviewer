@@ -234,6 +234,7 @@ import {
   imageComparisonPlugin,
   ...metadataFiltersPlugin,
   selectionHighlightPlugin,
+  localizedLinksPlugin,
   annotationPostprocessor
 } from 'mirador-xyviewer';
 
@@ -247,9 +248,12 @@ Mirador.viewer({
   scientificAnnotationPlugin,   // Spectrum visualization, manifest links
   imageComparisonPlugin,        // Image comparison (optional)
   ...metadataFiltersPlugin,     // Metadata filters + hides filtered shapes on the canvas (optional; an array, spread it)
-  selectionHighlightPlugin      // Selection highlight pulse (optional)
+  selectionHighlightPlugin,     // Selection highlight pulse (optional)
+  localizedLinksPlugin          // "About this item" links in the reader's language (optional)
 ]);
 ```
+
+`localizedLinksPlugin` wraps Mirador's `ManifestRelatedLinks`. A manifest can list the same page in several languages (`homepage`, `rendering`, `seeAlso` entries with a `language`, IIIF Presentation 3 §3.3.1); Mirador shows them all, so this plugin keeps the entries in the reader's language (the info panel's language picker, else `config.language`). Entries without `language` are always kept; if none matches, all are kept. Annotation links (`MetadataDisplay`) follow the same rule with no extra plugin. The plugin is separate from `scientificAnnotationPlugin` because it changes a Mirador panel that plugin does not otherwise touch; a host opts in.
 
 `annotationPostprocessor` also covers annotation pages embedded in a manifest. If you inject manifests yourself with `receiveManifest` (which skips request postprocessors), pass the JSON through `transformEmbeddedAnnotationPages(json)` first.
 

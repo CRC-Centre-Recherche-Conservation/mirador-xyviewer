@@ -114,11 +114,26 @@ export type DatasetRequestProvider = (
 /** Fetch status */
 export type FetchStatus = 'idle' | 'loading' | 'success' | 'error';
 
+/** Why a dataset failed to load (auth failures use `authRequired` instead). */
+export type DatasetErrorReason =
+  | 'not-found'
+  | 'server'
+  | 'network'
+  | 'timeout'
+  | 'rate-limited'
+  | 'unsupported-format'
+  | 'too-large'
+  | 'invalid-url'
+  | 'unknown';
+
 /** Dataset fetch result */
 export interface DatasetFetchResult {
   status: FetchStatus;
   data?: SpectrumData;
+  /** Human-readable, user-facing message (no status code or URL). */
   error?: string;
+  /** Failure category, when classified. */
+  errorReason?: DatasetErrorReason;
   /** True when the fetch failed with 401/403 — i.e. the resource needs auth. */
   authRequired?: boolean;
 }

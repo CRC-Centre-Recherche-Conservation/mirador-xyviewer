@@ -17,7 +17,7 @@
  */
 
 // Main plugin export
-export { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin } from './plugin';
+export { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, localizedLinksPlugin } from './plugin';
 export { scientificAnnotationPlugin as default } from './plugin';
 
 // Individual components for custom use
@@ -144,6 +144,8 @@ export {
   sanitizeText,
   validateContentType,
   parseXyReading,
+  filterLinksByLanguage,
+  linkLanguages,
   annotationPostprocessor,
   createAnnotationPostprocessor,
   transformPointAnnotations,

@@ -191,6 +191,8 @@ export interface SeeAlsoEntryV3 {
   label?: LocalizedString;
   format?: string;
   profile?: string;
+  /** BCP 47 tag(s) the resource is written in (v3 list; v2 `language` may be a string). */
+  language?: string | string[];
 }
 export type SeeAlsoEntry = SeeAlsoEntryV3;
 
@@ -201,6 +203,7 @@ export interface SeeAlsoEntryV2 {
   label?: LocalizedStringV2;
   format?: string;
   profile?: string;
+  language?: string | string[];
 }
 
 /* -------------------------------------------------------------------------- */
