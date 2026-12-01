@@ -86,8 +86,9 @@ export function decodeEntities(text: string): string {
   });
 }
 
-// A complete tag: `[^<>]*` cannot cross another `<`, so attempts never overlap (linear).
-const COMPLETE_TAG = /<\/?[a-z][^<>]*>/i;
+// A complete tag: a name ended by `>`, `/` or white space (`<Sn, Cu>` is prose).
+// `[^<>]*` cannot cross another `<`, so attempts never overlap (linear).
+const COMPLETE_TAG = /<\/?[a-z][a-z0-9-]*(?:[\s/][^<>]*)?>/i;
 
 /** Whether a string carries markup: a complete tag or a closed comment. A lone `<` in prose is text. */
 export function looksLikeMarkup(text: string): boolean {

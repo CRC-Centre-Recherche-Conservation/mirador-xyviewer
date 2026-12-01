@@ -176,6 +176,8 @@ describe('security utils', () => {
 
     it.each([
       'Pb<Sn in the upper layer',
+      'Pb<Sn, Cu>Zn',
+      'in group <G1,G2>',
       'a < b and c > d',
       '3<4',
       'x <',
