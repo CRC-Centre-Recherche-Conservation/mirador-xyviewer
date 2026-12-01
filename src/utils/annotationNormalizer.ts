@@ -216,7 +216,7 @@ const stripOa = (v: string): string => v.replace(/^(?:oa:|https?:\/\/www\.w3\.or
 export const refId = (v: unknown): string | undefined => {
   if (typeof v === 'string') return v;
   if (!isObject(v)) return undefined;
-  const id = v['@id'] ?? v.id;
+  const id = typeof v['@id'] === 'string' ? v['@id'] : v.id;
   return typeof id === 'string' ? id : undefined;
 };
 

@@ -890,6 +890,11 @@ describe('refId', () => {
     expect(refId({ id: 3 })).toBeUndefined();
     expect(refId(null)).toBeUndefined();
   });
+
+  it('falls back to `id` when `@id` is not a string', () => {
+    expect(refId({ '@id': { nested: true }, id: 'a' })).toBe('a');
+    expect(refId({ '@id': 'b', id: 'a' })).toBe('b');
+  });
 });
 
 describe('manifestLinks', () => {
