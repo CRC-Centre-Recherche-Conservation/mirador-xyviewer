@@ -312,6 +312,7 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
     selectAnnotation,
     hoverAnnotation,
     hoveredAnnotationIds,
+    selectedAnnotationId,
     index: linkIndex,
     canvasAnnotationIds,
     annotationResources,

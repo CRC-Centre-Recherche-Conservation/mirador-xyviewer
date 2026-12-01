@@ -34,6 +34,13 @@ describe('linkNavigationStore', () => {
     expect(store.get('w1').stack).toHaveLength(1);
   });
 
+  it('a move pushed as already reached is dropped by the next unrelated selection', () => {
+    store.push('w1', A, B, true);
+    expect(store.get('w1').reached).toBe(true);
+    store.reconcile('w1', 'z', ['c1']);
+    expect(store.get('w1').stack).toEqual([]);
+  });
+
   it('clears on an unrelated selection, a deselection or a manual canvas change', () => {
     for (const [sel, canvas] of [['z', 'c2'], [undefined, 'c2'], ['c', 'c3']] as const) {
       store.push('w1', A, C);

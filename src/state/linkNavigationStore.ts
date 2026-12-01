@@ -39,10 +39,10 @@ class LinkNavigationStore {
     return this.states.get(windowId) ?? EMPTY;
   }
 
-  /** Records that the reader follows a link from `from` to `to`. */
-  push(windowId: string, from: LinkOrigin, to: LinkOrigin): void {
+  /** Records that the reader follows a link from `from` to `to`; `reached` when `to` is already selected. */
+  push(windowId: string, from: LinkOrigin, to: LinkOrigin, reached = false): void {
     const s = this.get(windowId);
-    this.set(windowId, { stack: [...s.stack, from].slice(-MAX_STACK), current: to, reached: false });
+    this.set(windowId, { stack: [...s.stack, from].slice(-MAX_STACK), current: to, reached });
   }
 
   /** Takes the last origin off the stack; it becomes the move's destination. */

@@ -40,6 +40,7 @@ export interface LinkControllerParams {
   selectAnnotation?: (windowId: string, annotationId: string) => void;
   hoverAnnotation?: (windowId: string, annotationIds: string[]) => void;
   hoveredAnnotationIds: string[];
+  selectedAnnotationId?: string;
   index: LinkIndex;
   canvasAnnotationIds: string[];
   annotationResources: Record<string, IIIFAnnotation>;
@@ -185,7 +186,13 @@ export function useLinkController(params: LinkControllerParams): {
     const p = latest.current;
     const dest = { annotationId: to.annotationId, canvasId: to.canvasId ?? p.canvasId };
     if (ownerId && baseAnnotationId(ownerId) !== baseAnnotationId(dest.annotationId)) {
-      linkNavigationStore.push(p.windowId, { annotationId: ownerId, canvasId: p.canvasId }, dest);
+      // A target that is already selected never triggers the reconcile that marks it reached.
+      const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : p.canvasId ? [p.canvasId] : [];
+      const reached =
+        !!p.selectedAnnotationId &&
+        baseAnnotationId(p.selectedAnnotationId) === baseAnnotationId(dest.annotationId) &&
+        (!dest.canvasId || shown.includes(dest.canvasId));
+      linkNavigationStore.push(p.windowId, { annotationId: ownerId, canvasId: p.canvasId }, dest, reached);
     }
     navigate(dest);
   }, [navigate]);

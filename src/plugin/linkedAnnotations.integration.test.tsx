@@ -245,6 +245,16 @@ describe('linked rows', () => {
     expect(linkNavigationStore.get('w1').stack.map((o) => o.annotationId)).toEqual([firstAnalysis.id]);
   });
 
+  it('a link to the annotation that is already selected completes at once, so a later selection drops the way back', () => {
+    setup();
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(within(card(analysisTitle)).getByRole('button', { name: 'lapis lazuli, lead white' }));
+    expect(linkNavigationStore.get('w1').stack.map((o) => o.annotationId)).toEqual([firstAnalysis.id]);
+    expect(linkNavigationStore.get('w1').reached).toBe(true);
+    fireEvent.click(card(/^PAR416/.test(uncited.id) ? uncited.id : (uncited.label as { en: string[] }).en[0]));
+    expect(linkNavigationStore.get('w1').stack).toEqual([]);
+  });
+
   it('selecting something else drops the way back', () => {
     setup();
     fireEvent.click(card('lapis lazuli, lead white'));
