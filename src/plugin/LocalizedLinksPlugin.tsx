@@ -11,6 +11,7 @@ import React from 'react';
 import type { MiradorState, MiradorPlugin } from '../types/mirador';
 import { filterLinksByLanguage } from '../utils/linkLanguage';
 import { containPlugin } from './containPlugin';
+import { withChainProps } from './overlayChain';
 
 type Link = { value?: string };
 
@@ -110,19 +111,17 @@ export const LocalizedLinksPluginComponent: React.FC<PluginProps> = ({
   children,
   hiddenLinkIds: hidden,
 }) => {
-  const props = hidden
+  const filtered = hidden
     ? {
-        ...targetProps,
         homepage: without(targetProps.homepage as Link[], hidden.homepage),
         related: without(targetProps.related as Link[], hidden.related),
         renderings: without(targetProps.renderings as Link[], hidden.renderings),
         seeAlso: without(targetProps.seeAlso as Link[], hidden.seeAlso),
       }
-    : targetProps;
-  // Later plugins of the wrap chain receive the filtered props, also as `targetProps`.
-  if (React.isValidElement(children)) {
-    return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, { ...props, targetProps: props });
-  }
+    : {};
+  const props = { ...targetProps, ...filtered };
+  // Later plugins of the wrap chain receive the filtered props, at every level.
+  if (children) return <>{withChainProps(children, filtered)}</>;
   return <TargetComponent {...props} />;
 };
 

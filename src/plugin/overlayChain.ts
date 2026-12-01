@@ -20,23 +20,30 @@ export interface OverlayAnnotationList {
 }
 
 /**
- * Swaps `annotations` through the rest of the wrap chain. Each nested wrap element carries
+ * Swaps props through the rest of the wrap chain. Each nested wrap element carries
  * its own copy (props and targetProps), so every level down to the target is updated;
  * this keeps the plugin independent of the order hosts register wrap plugins in.
  * `extra` is merged into the nested `targetProps` only.
  */
-export function withAnnotations(
+export function withChainProps(
   node: React.ReactNode,
-  annotations: unknown,
+  swapped: Record<string, unknown>,
   extra?: Record<string, unknown>,
 ): React.ReactNode {
   if (!React.isValidElement(node)) return node;
   const props = node.props as { targetProps?: object; children?: React.ReactNode };
-  const next: Record<string, unknown> = { annotations };
-  if (props.targetProps) next.targetProps = { ...props.targetProps, ...extra, annotations };
-  if (props.children) next.children = withAnnotations(props.children, annotations, extra);
+  const next: Record<string, unknown> = { ...swapped };
+  if (props.targetProps) next.targetProps = { ...props.targetProps, ...extra, ...swapped };
+  if (props.children) next.children = withChainProps(props.children, swapped, extra);
   return React.cloneElement(node, next);
 }
+
+/** Swaps the `annotations` prop through the rest of the wrap chain. */
+export const withAnnotations = (
+  node: React.ReactNode,
+  annotations: unknown,
+  extra?: Record<string, unknown>,
+): React.ReactNode => withChainProps(node, { annotations }, extra);
 
 /** Per-canvas lookup into filtersStore; only canvases whose filters are initialized. */
 export function storeLookup(windowId: string): HiddenLookup {
