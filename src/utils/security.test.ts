@@ -4,6 +4,8 @@ import {
   escapeHtml,
   sanitizeText,
   validateContentType,
+  looksLikeMarkup,
+  metadataPlainText,
 } from './security';
 
 describe('security utils', () => {
@@ -157,6 +159,44 @@ describe('security utils', () => {
       expect(validateContentType('text/plain', wildcardTypes)).toBe(true);
       expect(validateContentType('application/json', wildcardTypes)).toBe(true);
       expect(validateContentType('application/xml', wildcardTypes)).toBe(false);
+    });
+  });
+
+  describe('looksLikeMarkup / metadataPlainText', () => {
+    it.each([
+      'See <a href="x">report</a>',
+      '<b>x</b>',
+      'line<br/>break',
+      'a <br> b',
+      '</b>',
+      'x <!-- note --> y',
+    ])('detects markup in %s', (v) => {
+      expect(looksLikeMarkup(v)).toBe(true);
+    });
+
+    it.each([
+      'Pb<Sn in the upper layer',
+      'a < b and c > d',
+      '3<4',
+      'x <',
+      '<3 love',
+      'open comment <!-- never closed',
+      '',
+    ])('keeps %j as text', (v) => {
+      expect(looksLikeMarkup(v)).toBe(false);
+      expect(metadataPlainText(v)).toBe(v);
+    });
+
+    it('strips real markup in the plain text', () => {
+      expect(metadataPlainText('See <a href="x">report</a> &amp; more')).toBe('See report & more');
+    });
+
+    it('stays linear on hostile input', () => {
+      const t0 = Date.now();
+      for (const v of ['<a'.repeat(100_000), '<a ' + 'x'.repeat(200_000), '<!--'.repeat(50_000), '</'.repeat(100_000)]) {
+        expect(looksLikeMarkup(v)).toBe(false);
+      }
+      expect(Date.now() - t0).toBeLessThan(1000);
     });
   });
 });

@@ -69,6 +69,11 @@ describe('MetadataDisplay', () => {
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
+    it('keeps a plain value with a lone "<" whole', () => {
+      render(<MetadataDisplay metadata={one('Pb<Sn in the upper layer')} />);
+      expect(screen.getByText('Pb<Sn in the upper layer')).toBeInTheDocument();
+    });
+
     it('strips scripts, event handlers and javascript: hrefs', () => {
       const { container } = render(
         <MetadataDisplay
