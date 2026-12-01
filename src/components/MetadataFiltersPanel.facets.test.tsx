@@ -62,10 +62,12 @@ describe('panel with body facets', () => {
   it('has no reader control for linked annotations; the host option drives it', () => {
     renderPanel();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(filtersStore.getInheritLinked(W, C)).toBe(true);
+    filtersStore.toggleFacet(W, C, 'body:classifying', 'u:lapis', 'only');
+    expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['raman']));
     filtersStore.clearFilters(W, C);
     filtersStore.initializeFromAnnotations(W, C, annotations, false, ['en'], { extendToLinked: false });
-    expect(filtersStore.getInheritLinked(W, C)).toBe(false);
+    filtersStore.toggleFacet(W, C, 'body:classifying', 'u:lapis', 'only');
+    expect(filtersStore.getHiddenAnnotationIds(W, C).size).toBe(0);
   });
 
   it('filters through the checkboxes and reports the hidden set', () => {

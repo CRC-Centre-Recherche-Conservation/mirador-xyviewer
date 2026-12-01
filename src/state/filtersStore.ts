@@ -55,12 +55,6 @@ export interface FilterGroup {
   kind: 'metadata' | 'body';
   /** Purpose of a body group. */
   purpose?: FacetPurpose;
-  /** Annotations carrying a value of the group. */
-  appliesTo: number;
-  /** Other annotations that get a value through a link. */
-  appliesToLinked: number;
-  /** Whether a characterization keeps the annotations it cites for this group (every body group). */
-  inherits: boolean;
 }
 
 /** Host options of the facets. */
@@ -97,8 +91,6 @@ interface FilterState {
   /** Options the groups were built with, as a comparison key. */
   signature: string;
   options: FilterOptions;
-  /** Body groups extend to the annotations cited by a carrier (host option `extendToLinked`). */
-  inheritLinked: boolean;
   /** Ids of the annotations the groups were built from: more annotations loading rebuilds them. */
   idsKey: string;
   /** Annotations the profiles were built from. */
@@ -172,22 +164,8 @@ export const MAX_VALUES_PER_GROUP = 500;
 const MAX_CARRIERS_PER_TARGET = 5;
 
 /** Group key of a metadata label (own namespace, apart from `body:` keys). */
-export function metadataGroupKey(labelText: string): string {
+function metadataGroupKey(labelText: string): string {
   return `meta:${normalizeKey(labelText)}`;
-}
-
-/**
- * Single place that turns a metadata entry into its label/value texts and keys,
- * in the reader's language. Keys therefore depend on the language preferences.
- * @internal Exposed for tests; not part of the public API.
- */
-export function entryKeys(
-  entry: { label: LocalizedString; value: LocalizedString },
-  prefs: string[]
-): { labelText: string; labelKey: string; valueText: string; valueKey: string } {
-  const labelText = getLocalizedString(entry.label, prefs) || 'Unknown';
-  const valueText = metadataPlainText(getLocalizedString(entry.value, prefs) || '');
-  return { labelText, labelKey: normalizeKey(labelText), valueText, valueKey: normalizeKey(valueText) };
 }
 
 /** Group key of a body group: one per purpose, `describing` also per sub-group name. */
@@ -342,7 +320,6 @@ class FiltersStore {
         prefs: resolvePreferredLanguages(),
         signature: '',
         options: {},
-        inheritLinked: true,
         idsKey: '',
         annotations: [],
         profiles: [],
@@ -440,7 +417,6 @@ class FiltersStore {
     const state = this.getState(key);
     state.prefs = prefs;
     state.options = options;
-    state.inheritLinked = options.extendToLinked !== false;
     state.signature = signature;
     state.idsKey = idsKey;
     state.groups.clear();
@@ -463,9 +439,6 @@ class FiltersStore {
             expanded: true, // refined below once the values are known
             kind: e.kind,
             ...(e.purpose ? { purpose: e.purpose } : {}),
-            appliesTo: 0,
-            appliesToLinked: 0,
-            inherits: e.kind === 'body',
           };
           state.groups.set(e.groupKey, group);
         }
@@ -534,8 +507,6 @@ class FiltersStore {
     for (const p of filterable) pushTo(byBase, p.base, p);
 
     for (const group of state.groups.values()) {
-      group.appliesTo = 0;
-      group.appliesToLinked = 0;
       for (const v of group.values.values()) {
         v.count = v.visibleCount = v.linkedCount = v.visibleLinkedCount = 0;
       }
@@ -543,8 +514,9 @@ class FiltersStore {
 
     // Values reaching an annotation through the links of a carrier (one hop, carrier -> target).
     const inheritedBy = new Map<string, Map<Profile, Map<string, Profile[]>>>();
+    const extendToLinked = state.options.extendToLinked !== false;
     for (const group of state.groups.values()) {
-      if (!(group.inherits && state.inheritLinked)) continue;
+      if (!(group.kind === 'body' && extendToLinked)) continue;
       const perTarget = new Map<Profile, Map<string, Profile[]>>();
       for (const carrier of filterable) {
         const own = carrier.values.get(group.key);
@@ -566,7 +538,7 @@ class FiltersStore {
     const noneCounts = new Map<string, number>();
     for (const p of filterable) {
       for (const group of state.groups.values()) {
-        const extended = group.inherits && state.inheritLinked;
+        const extended = group.kind === 'body' && extendToLinked;
         const subGroup = group.purpose === 'describing' && group.key !== facetGroupKey('describing');
         const inPopulation =
           group.kind === 'metadata'
@@ -604,8 +576,6 @@ class FiltersStore {
     }
 
     for (const { group, own, inherited } of rows) {
-      if (own.size > 0) group.appliesTo++;
-      else if (inherited) group.appliesToLinked++;
       if (own.size === 0 && !inherited) {
         group.values.get(NONE_KEY)!.count++;
         continue;
@@ -731,20 +701,6 @@ class FiltersStore {
       const clear = this.isFacetActive(windowId, canvasId, groupKey, valueKey);
       for (const v of group.values.values()) v.selected = clear || v.key === valueKey;
     }
-    const hiddenIds = this.recompute(state);
-    this.notify({ type: 'update-hidden', windowId, canvasId, hiddenIds });
-    return hiddenIds;
-  }
-
-  /** Whether body groups extend to cited annotations (host option, on by default). */
-  getInheritLinked(windowId: string, canvasId: string): boolean {
-    return this.states.get(createKey(windowId, canvasId))?.inheritLinked ?? true;
-  }
-
-  setInheritLinked(windowId: string, canvasId: string, on: boolean): Set<string> {
-    const state = this.states.get(createKey(windowId, canvasId));
-    if (!state) return new Set();
-    state.inheritLinked = on;
     const hiddenIds = this.recompute(state);
     this.notify({ type: 'update-hidden', windowId, canvasId, hiddenIds });
     return hiddenIds;

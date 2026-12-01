@@ -53,10 +53,8 @@ describe('facets of the f. 009 page', () => {
     expect(classes.values.get(LAPIS)?.displayText).toBe('lapis-lazuli');
   });
 
-  it('counts the carriers and, with the switch on, the annotations linked to them', () => {
+  it('counts the carriers and, the annotations linked to them', () => {
     const classes = filtersStore.getGroups(W, C).find((g) => g.key === CLASSES)!;
-    expect(classes.appliesTo).toBe(2);
-    expect(classes.appliesToLinked).toBe(8);
     const lapis = classes.values.get(LAPIS)!;
     expect([lapis.count, lapis.linkedCount]).toEqual([1, 5]);
     // The 6 analyses nobody cites are counted under "None".
@@ -79,31 +77,27 @@ describe('facets of the f. 009 page', () => {
     expect(because.has(lapisChar.id)).toBe(false);
   });
 
-  it('filters only the characterizations when the switch is off', () => {
-    filtersStore.setInheritLinked(W, C, false);
+  it('filters only the characterizations when the host opts out', () => {
+    filtersStore.initializeFromAnnotations(W, C, annotations, true, ['en'], { extendToLinked: false });
     filterClasses(LAPIS);
     const hidden = filtersStore.getHiddenAnnotationIds(W, C);
     expect([...hidden]).toEqual([redLeadChar.id]);
     const classes = filtersStore.getGroups(W, C).find((g) => g.key === CLASSES)!;
     expect(classes.values.get('\u0000none')).toBeUndefined();
-    expect(classes.appliesToLinked).toBe(0);
+    expect(classes.values.get(LAPIS)?.linkedCount).toBe(0);
   });
 
   it('never lets a technique filter touch a characterization', () => {
-    const technique = filtersStore.getGroups(W, C).find((g) => g.key === 'meta:technique')!;
     filtersStore.deselectAll(W, C, 'meta:technique');
     filtersStore.updateHiddenAnnotations(W, C, annotations);
     const hidden = filtersStore.getHiddenAnnotationIds(W, C);
     expect(hidden.has(lapisChar.id)).toBe(false);
     expect(hidden.has(redLeadChar.id)).toBe(false);
     expect(hidden.size).toBe(14);
-    expect(technique.appliesTo).toBe(14);
   });
 
   it('extends the assessments to the annotations the characterization cites', () => {
     const assessing = filtersStore.getGroups(W, C).find((g) => g.key === 'body:assessing')!;
-    expect(assessing.inherits).toBe(true);
-    expect(assessing.appliesTo).toBe(2);
     // The 6 analyses nobody cites have no assessment: "Not specified".
     expect(assessing.values.get('\u0000none')?.count).toBe(6);
     // Only the lapis lazuli characterization is "Reliable" (both are "Highly reliable"); "Not specified" goes off.
