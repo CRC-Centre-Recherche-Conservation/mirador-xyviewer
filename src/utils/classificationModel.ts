@@ -29,6 +29,7 @@ import { baseAnnotationId } from './linkIndex';
 import { hostGroupName, lastSegment, schemeName, type PropertyGroupOf } from './termFacets';
 import { decodeEntities, stripTags } from './security';
 import { collectResourceLinks } from './resourceLinks';
+import { bodyResourceIds } from './xyReading';
 
 export type ClassificationKind = 'classifying' | 'identifying';
 
@@ -283,7 +284,8 @@ function webLinks(
   prefs: string[],
 ): { report?: ClassificationLink; links: ClassificationLink[] } {
   const title = getLocalizedString(annotation.label, prefs);
-  const all = collectResourceLinks(annotation, { prefs });
+  // A file the bodies already present (its own id or raw source) is not offered again.
+  const all = collectResourceLinks(annotation, { prefs, hidden: bodyResourceIds(annotation.body) });
 
   const reportLink =
     all.find((l) => l.source === 'homepage') ?? all.find((l) => l.source === 'seeAlso' && l.item.format === 'text/html');

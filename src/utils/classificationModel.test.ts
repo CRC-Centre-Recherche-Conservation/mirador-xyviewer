@@ -280,6 +280,13 @@ describe('buildClassificationView links by language', () => {
     expect(v.links).toEqual([{ href: 'https://x.example/r.pdf', label: 'PDF' }]);
   });
 
+  it('does not repeat a file the bodies already present', () => {
+    const a = ann([{ type: 'Dataset', id: 'https://x.example/data.csv', format: 'text/csv' }], {
+      rendering: [{ id: 'https://x.example/data.csv' }, { id: 'https://x.example/r.pdf', label: { en: ['PDF'] } }],
+    });
+    expect(buildClassificationView(a, en).links).toEqual([{ href: 'https://x.example/r.pdf', label: 'PDF' }]);
+  });
+
   it('lists a URL once even when repeated across properties', () => {
     const a = ann([], {
       homepage: [{ id: 'https://x.example/p', format: 'text/html' }],
