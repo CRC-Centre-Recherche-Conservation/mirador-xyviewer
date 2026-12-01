@@ -171,6 +171,17 @@ describe('panel with body facets', () => {
     expect(screen.getAllByText(/^tag \d$/)).toHaveLength(8);
   });
 
+  it('offers no "show more" or "show fewer" when no value is folded away', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, body: [term('tagging', `u:t${i}`, `tag ${i}`)] }));
+    filtersStore.clearFilters(W, C);
+    filtersStore.initializeFromAnnotations(W, C, many, false, ['en']);
+    render(<MetadataFiltersPanel windowId={W} canvasId={C} annotations={many} embedded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Only tag 0' }));
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^tag \d+$/)).toHaveLength(12);
+  });
+
   it('unfolds groups while their values fit the budget of 12', () => {
     const many = Array.from({ length: 14 }, (_, i) => ({ id: `a${i}`, body: [term('tagging', `u:t${i}`, `tag ${i}`)] }));
     const mixed = [...many, ...['A', 'B', 'C', 'D', 'E'].map((v) => ({ id: `m${v}`, metadata: meta(v) }))];

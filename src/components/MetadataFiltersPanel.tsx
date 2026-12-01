@@ -206,7 +206,9 @@ const FilterGroupItem: React.FC<{
     if (b.key === NONE_KEY) return -1;
     return b.count + b.linkedCount - (a.count + a.linkedCount);
   });
-  const folded = !showAll && sorted.length > COLLAPSED_VALUES;
+  // Values a fold would hide: past the budget and still selected (deselected ones stay visible).
+  const foldable = sorted.filter((v, i) => i >= COLLAPSED_VALUES && v.selected).length;
+  const folded = !showAll && foldable > 0;
   const partlySelected = !allSelected && !noneSelected;
   const shownValues = folded
     ? sorted.filter((v, i) => i < COLLAPSED_VALUES || !v.selected)
@@ -273,7 +275,7 @@ const FilterGroupItem: React.FC<{
               />
             </React.Fragment>
           ))}
-          {(folded || (showAll && sorted.length > COLLAPSED_VALUES)) && (
+          {foldable > 0 && (
             <Button size="small" onClick={() => setShowAll((prev) => !prev)} sx={{ textTransform: 'none', ml: 0.5 }}>
               {folded ? fillTemplate(text.showMore, { n: hiddenValues }) : text.showFewer}
             </Button>
