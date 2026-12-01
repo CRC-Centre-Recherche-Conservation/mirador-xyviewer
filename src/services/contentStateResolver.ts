@@ -20,6 +20,7 @@ import type {
   ContentStateTarget,
 } from '../utils/contentState';
 import { isValidUrl } from '../utils/security';
+import { logFailure } from '../utils/userFacingError';
 
 /** Fetches and parses one JSON document. */
 export type ContentStateFetcher = (uri: string) => Promise<unknown>;
@@ -99,7 +100,9 @@ export async function fetchContentStateJson(uri: string, options: FetchContentSt
     if (isAllowedUrl && response.url && response.url !== uri && !isAllowedUrl(response.url)) {
       throw new Error('This address is not allowed.');
     }
-    if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+    if (!response.ok) {
+      throw Object.assign(new Error('The server could not provide it.'), { status: response.status });
+    }
     const text = await readCapped(response, maxBytes);
     try {
       return JSON.parse(text);
@@ -143,6 +146,8 @@ interface Walk {
   /** Documents already requested, so siblings reuse them. */
   cache: Map<string, Promise<unknown>>;
   warnings: string[];
+  /** URIs whose failure is already reported. */
+  failed: Set<string>;
 }
 
 /** Fetch once per URI, within the request budget. */
@@ -191,7 +196,12 @@ async function complete(
       }
       doc = await pending;
     } catch (e) {
-      walk.warnings.push(`Could not load ${followId}: ${e instanceof Error ? e.message : 'request failed'}`);
+      // Drafts sharing a failing URI report it once.
+      if (!walk.failed.has(followId)) {
+        walk.failed.add(followId);
+        logFailure('content state could not be loaded', { url: followId, error: e });
+        walk.warnings.push(depth < 0 ? 'The content state could not be loaded.' : 'A linked content state could not be loaded.');
+      }
       out.push(target);
       continue;
     }
@@ -243,6 +253,7 @@ export async function resolveContentState(
     budget: options.maxFetches ?? DEFAULT_MAX_FETCHES,
     cache: new Map(),
     warnings,
+    failed: new Set(),
   };
 
   try {

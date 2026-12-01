@@ -12,3 +12,4 @@ export * from './xyReading';
 export * from './classificationModel';
 export * from './annotationLabels';
 export * from './linkIndex';
+export * from './linkLanguage';

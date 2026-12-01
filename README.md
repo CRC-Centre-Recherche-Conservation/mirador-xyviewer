@@ -235,6 +235,7 @@ import {
   ...metadataFiltersPlugin,
   selectionHighlightPlugin,
   pointMarkersPlugin,
+  localizedLinksPlugin,
   annotationPostprocessor
 } from 'mirador-xyviewer';
 
@@ -249,11 +250,14 @@ Mirador.viewer({
   imageComparisonPlugin,        // Image comparison (optional)
   ...metadataFiltersPlugin,     // Metadata filters + hides filtered shapes on the canvas (optional; an array, spread it)
   selectionHighlightPlugin,     // Selection highlight pulse (optional)
-  pointMarkersPlugin            // Point annotations as visible, clickable markers (optional)
+  pointMarkersPlugin,           // Point annotations as visible, clickable markers (optional)
+  localizedLinksPlugin          // "About this item" links in the reader's language (optional)
 ]);
 ```
 
 Annotations are all visible at the start: the plugins set `window.highlightAllAnnotations` and `window.forceDrawAnnotations` to `true` by default, so only the metadata filters hide annotations and the hover/selection highlight shows which one is meant. Your own `window` config wins; set either to `false` to get Mirador's usual behaviour (see [docs/MIRADOR-CONFIGURATION.md](docs/MIRADOR-CONFIGURATION.md#default-window-settings)).
+
+`localizedLinksPlugin` wraps Mirador's `ManifestRelatedLinks`. A manifest can list the same page in several languages (`homepage`, `rendering`, `seeAlso` entries with a `language`, IIIF Presentation 3 §3.3.1); Mirador shows them all, so this plugin keeps the entries in the reader's language (the info panel's language picker, else `config.language`). Entries without `language` are always kept; if none matches, all are kept. Annotation links (`MetadataDisplay`) follow the same rule with no extra plugin. The plugin is separate from `scientificAnnotationPlugin` because it changes a Mirador panel that plugin does not otherwise touch; a host opts in.
 
 `annotationPostprocessor` also covers annotation pages embedded in a manifest. If you inject manifests yourself with `receiveManifest` (which skips request postprocessors), pass the JSON through `transformEmbeddedAnnotationPages(json)` first.
 

@@ -36,3 +36,8 @@ export {
   pointMarkersPlugin,
   ConnectedPointMarkersPlugin,
 } from './PointMarkersPlugin';
+
+export {
+  localizedLinksPlugin,
+  LocalizedLinksPluginComponent,
+} from './LocalizedLinksPlugin';

@@ -76,7 +76,37 @@ describe('dataset-load integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Load/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/HTTP 500/);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/not responding right now/);
+    expect(alert).not.toHaveTextContent(/HTTP|500/);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('shows a friendly not-found message, with no Retry and a warning severity', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(global.fetch).mockResolvedValue({
+      ok: false, status: 404, statusText: 'Not Found',
+      headers: { get: () => null }, body: null,
+    } as unknown as Response);
+    render(<DatasetBody body={{ ...body, id: `${body.id}?token=SECRET` }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Load/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This data file could not be found');
+    expect(alert).not.toHaveTextContent(/HTTP|404/);
+    expect(alert.className).toMatch(/Warning/);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET');
+    warn.mockRestore();
+  });
+
+  it('shows the network message and Retry when fetch rejects', async () => {
+    vi.mocked(global.fetch).mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<DatasetBody body={body} />);
+    fireEvent.click(screen.getByRole('button', { name: /Load/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be reached/);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
   it('decodes with the xyReading dialect encoding and applies its labels', async () => {

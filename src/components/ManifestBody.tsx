@@ -5,6 +5,7 @@
  * IMPORTANT: Does NOT fetch the manifest - delegates to Mirador's internal system
  */
 
+import { logFailure } from '../utils/userFacingError';
 import React, { useCallback, useMemo } from 'react';
 import {
   Button,
@@ -41,7 +42,7 @@ export const ManifestBody: React.FC<ManifestBodyProps> = ({
   const handleClick = useCallback(() => {
     // Only dispatch if URL is valid (defense in depth)
     if (!isUrlValid) {
-      console.error('[ManifestBody] Blocked invalid URL:', body.id);
+      logFailure('blocked invalid manifest link', { reason: 'invalid-url', url: body.id });
       return;
     }
     // Dispatch Mirador action to open manifest in new window
@@ -61,7 +62,7 @@ export const ManifestBody: React.FC<ManifestBodyProps> = ({
           sx={{ py: 0.5 }}
         >
           <Typography variant="body2">
-            Invalid manifest URL (only http/https allowed)
+            This link to another manifest is not valid.
           </Typography>
         </Alert>
       </Box>
