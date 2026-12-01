@@ -33,8 +33,21 @@ export interface OSDViewerLike {
 interface WorldLike {
   canvasIds?: string[];
   canvasToWorldCoordinates: (canvasId: string) => number[];
-  /** Absent in older Mirador builds: treated as 1. */
+  /** Absent before Mirador 4.3: the scale is then derived from the drawn width. */
   canvasScale?: (canvasId: string) => number;
+  canvases?: Array<{ id?: string; getWidth?: () => number } | undefined>;
+}
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+/** Factor the world applies to a canvas's pixels: `canvasScale`, else drawn width / canvas width, else 1. */
+function scaleIn(world: WorldLike, canvasId: string, drawnWidth: number): number {
+  if (world.canvasScale) {
+    const scale = world.canvasScale(canvasId);
+    return positive(scale) ? scale : 1;
+  }
+  const width = world.canvases?.find((c) => c?.id === canvasId)?.getWidth?.();
+  return positive(width) && positive(drawnWidth) ? drawnWidth / width : 1;
 }
 
 /** Where a canvas sits in the world: origin of its pixel (0, 0) and the factor applied to its pixels. */
@@ -50,8 +63,7 @@ function placementIn(world: WorldLike | undefined, canvasId: string): CanvasPlac
     if (!world || (world.canvasIds && !world.canvasIds.includes(canvasId))) return undefined;
     const box = world.canvasToWorldCoordinates(canvasId);
     if (!box || !Number.isFinite(box[0]) || !Number.isFinite(box[1])) return undefined;
-    const scale = world.canvasScale?.(canvasId);
-    return { x: box[0], y: box[1], scale: typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1 };
+    return { x: box[0], y: box[1], scale: scaleIn(world, canvasId, box[2]) };
   } catch {
     return undefined;
   }
