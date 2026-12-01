@@ -155,7 +155,7 @@ const COLOR = /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d.%\s,/a-z-]+\)|[a-z]+)$/i;
 
 /** True for a plain CSS colour token (hex, rgb(a), hsl(a), keyword): nothing that could carry `url(`, `;` or `{`. */
 export function isCssColour(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 64 && COLOR.test(value.trim()) && !/url|var|expression/i.test(value);
+  return typeof value === 'string' && value.length <= 64 && COLOR.test(value.trim());
 }
 
 /** Producer colour when it is a plain colour token, else the plugin default. */

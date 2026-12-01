@@ -430,3 +430,11 @@ describe('svgBounds', () => {
     expect(svgBounds('<svg><path d="M 100 188"/></svg>')).toEqual([88, 176, 24, 24]);
   });
 });
+
+describe('isCssColour keywords', () => {
+  it('accepts keywords that contain "url" or "var" and rejects function and injection forms', () => {
+    for (const ok of ['burlywood', 'saddlebrown', 'darkslategray', 'lavender']) expect(isCssColour(ok)).toBe(true);
+    for (const bad of ['url(x)', 'url(javascript:1)', 'var(--x)', 'expression(1)', 'red;x', 'red{', 'rgb(var(--x))'])
+      expect(isCssColour(bad)).toBe(false);
+  });
+});
