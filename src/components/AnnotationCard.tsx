@@ -21,9 +21,6 @@ import { CitedBy } from './CitedBy';
 import { ErrorBoundary, ErrorNotice } from './ErrorBoundary';
 import { MetadataDisplay } from './MetadataDisplay';
 
-/** Banner shown on an annotation surfaced only because it is selected while filtered out. */
-const FILTER_HIDDEN_BADGE = 'Shown because selected — hidden by the metadata filter';
-
 /** Evaluates its render function in its own render so an enclosing boundary catches parent-built expressions. */
 const InsideBoundary: React.FC<{ children: () => React.ReactNode }> = ({ children }) => <>{children()}</>;
 
@@ -118,7 +115,7 @@ export const AnnotationCard: React.FC<AnnotationCardProps> = ({
         role="note"
         sx={{ display: 'block', mb: 0.5, ...(padRight ? { pr: 4.5 } : {}), color: 'warning.main' }}
       >
-        {FILTER_HIDDEN_BADGE}
+        {textLabels.shownBecauseSelected}
       </Typography>
     );
   const becauseNote = linkedNote ? (

@@ -361,7 +361,7 @@ Each entry matches, case-insensitively, a metadata label (in the reader's langua
 
 ### UI Strings
 
-Panel texts are English by default and overridable through `scientificAnnotations.labels` (see [MIRADOR-CONFIGURATION.md](./MIRADOR-CONFIGURATION.md)): `showMore`, `showFewer`, `expandGroup`, `collapseGroup`, `allValuesIn`, `selectedOf`, `only`, `onlyTerm` (must start with `only`, WCAG 2.5.3), `valueCount`, `valueCountOne`, `valueCountLinked`, `valueCountVisible`, `noneHint`, `filterNone` ("Not specified"), `showingOf`, `annotationCount`, `annotationCountOne`, `resetFilters`, `filterButton`, `shownBecauseLinked`, `filterBy`, `removeFilter`, `highlightTerm`, `filterActive`, `filtersEmpty`, and the group captions `classifiedAs`, `identifiedAs`, `assessment`, `description`, `tags`.
+Panel texts are English by default and overridable through `scientificAnnotations.labels` (see [MIRADOR-CONFIGURATION.md](./MIRADOR-CONFIGURATION.md)): `showMore`, `showFewer`, `expandGroup`, `collapseGroup`, `allValuesIn`, `selectedOf`, `only`, `onlyTerm` (must start with `only`, WCAG 2.5.3), `valueCount`, `valueCountOne`, `valueCountLinked`, `valueCountVisible`, `noneHint`, `filterNone` ("Not specified"), `showingOf`, `annotationCount`, `annotationCountOne`, `resetFilters`, `filterButton`, `shownBecauseLinked`, `shownBecauseSelected`, `filterBy`, `removeFilter`, `highlightTerm`, `filterActive`, `filtersEmpty`, and the group captions `classifiedAs`, `identifiedAs`, `assessment`, `description`, `tags`.
 
 ### Disabling Filters for a Specific Window
 

@@ -111,6 +111,12 @@ describe('AnnotationCard', () => {
     expect(screen.getByRole('note')).toHaveTextContent(/hidden by the metadata filter/);
   });
 
+  it('the filter badge text is a host label', () => {
+    const textLabels = resolveLabels({ shownBecauseSelected: 'Visible car sélectionnée' });
+    render(<AnnotationCard {...props({ showFilterBadge: true, textLabels })} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Visible car sélectionnée');
+  });
+
   it('a click on an inner button does not select the annotation', () => {
     const p = props({ resource: scientific, isScientific: true, backLink: <button>Back</button> });
     render(<AnnotationCard {...p} />);
