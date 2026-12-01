@@ -48,7 +48,7 @@ export const baseAnnotationId = (id: string): string => id.replace(TARGET_SUFFIX
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Links read per annotation and rows shown per list: remote JSON is untrusted. */
-export const MAX_LINKS = 500;
+const MAX_LINKS = 500;
 
 /** Every `linking` SpecificResource of a body tree (Choice, Composite, List and Independents included). */
 export function collectLinkingBodies(body: unknown, depth = 0): SpecificResourceBody[] {
@@ -82,7 +82,7 @@ export function resolveLinkedAnnotationId(sourceId: string, ids: Iterable<string
 const listedCache = new WeakMap<readonly string[], Map<string, string[]>>();
 
 /** Listed ids grouped by base id (`#target-N` folded), built once per array. */
-export function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
+function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
   let map = listedCache.get(ids);
   if (!map) {
     map = new Map();
@@ -99,18 +99,23 @@ export function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
 
 export const EMPTY_LINK_INDEX: LinkIndex = { entries: new Map(), forward: new Map(), inverse: new Map(), canvases: [] };
 
-/** Linked base ids of one annotation, in order and without duplicates. */
+/** Base ids the `linking` bodies of a body tree point to, in order and without duplicates. */
+export function linkedBaseIds(body: unknown): string[] {
+  return [...new Set(collectLinkingBodies(body).map((b) => baseAnnotationId(srSourceId(b))).filter(Boolean))];
+}
+
+/** Linked base ids of one annotation (cached per resource). */
 const linksOfCache = new WeakMap<object, string[]>();
 function linksOf(resource: IIIFAnnotation): string[] {
   const cached = linksOfCache.get(resource);
   if (cached) return cached;
-  const ids = [...new Set(collectLinkingBodies(resource.body).map((b) => baseAnnotationId(srSourceId(b))).filter(Boolean))];
+  const ids = linkedBaseIds(resource.body);
   linksOfCache.set(resource, ids);
   return ids;
 }
 
 /** The canvas an annotation targets (no fragment), undefined when its target does not name one. */
-export function targetCanvasId(resource: IIIFAnnotation): string | undefined {
+function targetCanvasId(resource: IIIFAnnotation): string | undefined {
   const first = [resource.target].flat()[0] as unknown;
   const idOf = (v: unknown): string | undefined =>
     typeof v === 'string' ? v : isObject(v) && typeof v.id === 'string' ? v.id : undefined;
@@ -234,7 +239,8 @@ export interface LinkRowEnv {
 }
 
 const ID_TAIL = 12;
-const idTail = (id: string): string => `…${id.slice(-ID_TAIL)}`;
+/** Short readable tail of an id, for annotations without a title. */
+export const idTail = (id: string): string => `…${id.slice(-ID_TAIL)}`;
 
 /** Localized value(s) of the metadata entry named `label` (case-insensitive), '' when absent. */
 export function metadataValue(resource: IIIFAnnotation | undefined, label: string, prefs: string[]): string {
@@ -248,7 +254,7 @@ export function metadataValue(resource: IIIFAnnotation | undefined, label: strin
   return '';
 }
 
-export function canvasLabelOf(canvases: CanvasInfo[], canvasId: string | undefined, prefs: string[]): string {
+function canvasLabelOf(canvases: CanvasInfo[], canvasId: string | undefined, prefs: string[]): string {
   if (!canvasId) return '';
   const c = canvases.find((x) => x.id === canvasId);
   return getLocalizedString(c?.label, prefs) || rawLastSegment(canvasId) || canvasId;

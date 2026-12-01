@@ -3,6 +3,7 @@
 import type { IIIFAnnotation } from '../types/iiif';
 import { buildClassificationView, classificationKind } from './classificationModel';
 import { getLocalizedString } from './localization';
+import { idTail } from './linkIndex';
 
 export function annotationTitle(resource: IIIFAnnotation | undefined, prefs: string[]): string {
   if (!resource) return '';
@@ -12,5 +13,5 @@ export function annotationTitle(resource: IIIFAnnotation | undefined, prefs: str
     const title = buildClassificationView(resource, prefs).title;
     if (title) return title;
   }
-  return resource.id ? `…${resource.id.slice(-12)}` : '';
+  return resource.id ? idTail(resource.id) : '';
 }
