@@ -7,14 +7,15 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { ReactReduxContext } from 'react-redux';
-import { OSDReferences, getCurrentCanvasWorld, setCanvas, updateViewport } from 'mirador';
+import { setCanvas, updateViewport } from 'mirador';
 import type { IIIFAnnotation } from '../types/iiif';
 import type { LinkContextValue, LinkTarget } from '../components/LinkContext';
 import { linkNavigationStore } from '../state/linkNavigationStore';
 import { normalizeAnnotationResources } from '../utils/annotationNormalizer';
 import { annotationTitle } from '../utils/annotationTitle';
 import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, type LinkIndex } from '../utils/linkIndex';
-import { annotationBounds, frameBox, panIfOutOfView, unionBox, type Box, type WorldOffset } from './viewportFraming';
+import { annotationBounds, frameBox, panIfOutOfView, unionBox, type Box } from './viewportFraming';
+import { canvasPlacement, viewerOf } from './viewerPlacement';
 
 export const HOVER_DEBOUNCE_MS = 50;
 export const NAVIGATION_TIMEOUT_MS = 5000;
@@ -55,17 +56,6 @@ interface StateShape {
 
 const sameIds = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
-/** Where the canvas sits in Mirador's world (canvas pixels); the origin when unknown. */
-function canvasOffset(state: unknown, windowId: string, canvasId: string): WorldOffset {
-  try {
-    const box = getCurrentCanvasWorld(state, { windowId })?.canvasToWorldCoordinates(canvasId);
-    if (box && Number.isFinite(box[0]) && Number.isFinite(box[1])) return { x: box[0], y: box[1] };
-  } catch {
-    // no world yet
-  }
-  return { x: 0, y: 0 };
-}
-
 /** Width / height of the window's image area (4:3 when it cannot be measured). */
 function containerAspect(windowId: string): number {
   const el = document.getElementById(windowId)?.querySelector('.openseadragon-container');
@@ -76,8 +66,7 @@ function containerAspect(windowId: string): number {
 /** Highest zoom the window's viewer accepts, undefined when it is not available. */
 function viewerMaxZoom(windowId: string): number | undefined {
   try {
-    const viewer = (OSDReferences.get(windowId) as { current?: { viewport?: { getMaxZoom?: () => number } } } | undefined)?.current;
-    const max = viewer?.viewport?.getMaxZoom?.();
+    const max = viewerOf(windowId)?.viewport?.getMaxZoom?.();
     return typeof max === 'number' && Number.isFinite(max) && max > 0 ? max : undefined;
   } catch {
     return undefined;
@@ -125,7 +114,7 @@ export function useLinkController(params: LinkControllerParams): {
     const p = latest.current;
     if (!p.canvasId) return;
     const state = store?.getState();
-    const offset = canvasOffset(state, p.windowId, p.canvasId);
+    const offset = canvasPlacement(state, p.windowId, p.canvasId) ?? { x: 0, y: 0, scale: 1 };
     const aspect = containerAspect(p.windowId);
     if (pan) {
       const view = (state as StateShape | undefined)?.viewers?.[p.windowId];

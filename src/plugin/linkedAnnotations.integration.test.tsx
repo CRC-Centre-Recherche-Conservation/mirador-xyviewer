@@ -31,7 +31,7 @@ vi.mock('mirador', () => ({
         };
         return osd.ref;
       }
-      return osd.maxZoom === undefined ? undefined : { current: { viewport: { getMaxZoom: () => osd.maxZoom } } };
+      return osd.maxZoom === undefined ? undefined : { current: { canvas: document.createElement('div'), viewport: { getMaxZoom: () => osd.maxZoom } } };
     },
   },
   SanitizedHtml: ({ htmlString }: { htmlString: string }) => <span>{htmlString}</span>,

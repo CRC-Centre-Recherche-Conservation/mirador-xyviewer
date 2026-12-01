@@ -20,6 +20,7 @@ export interface OSDViewportLike {
   deltaPointsFromPixels?: (delta: OSDPointLike, current?: boolean) => OSDPointLike;
   panBy?: (delta: OSDPointLike, immediately?: boolean) => void;
   applyConstraints?: () => void;
+  getMaxZoom?: () => number;
 }
 
 export interface OSDViewerLike {
@@ -34,6 +35,35 @@ export interface WorldLike {
   canvasToWorldCoordinates: (canvasId: string) => number[];
   /** Absent in older Mirador builds: treated as 1. */
   canvasScale?: (canvasId: string) => number;
+}
+
+/** Where a canvas sits in the world: origin of its pixel (0, 0) and the factor applied to its pixels. */
+export interface CanvasPlacement {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/** Placement of `canvasId` in `world`, undefined when it is not shown. */
+export function placementIn(world: WorldLike | undefined, canvasId: string): CanvasPlacement | undefined {
+  try {
+    if (!world || (world.canvasIds && !world.canvasIds.includes(canvasId))) return undefined;
+    const box = world.canvasToWorldCoordinates(canvasId);
+    if (!box || !Number.isFinite(box[0]) || !Number.isFinite(box[1])) return undefined;
+    const scale = world.canvasScale?.(canvasId);
+    return { x: box[0], y: box[1], scale: typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1 };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Placement of `canvasId` in the window's current world. */
+export function canvasPlacement(state: unknown, windowId: string, canvasId: string): CanvasPlacement | undefined {
+  try {
+    return placementIn(getCurrentCanvasWorld(state, { windowId }) as WorldLike | undefined, canvasId);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The window's OpenSeadragon viewer, when it exists (Mirador keeps it in a ref per window). */
@@ -146,11 +176,9 @@ export function useViewerPlacement(
       } catch {
         world = undefined;
       }
-      const scaleOf = (canvasId: string) => world?.canvasScale?.(canvasId) ?? 1;
       const pixelOf: Placement['pixelOf'] = (canvasId, x, y) => {
-        const origin = world?.canvasIds?.includes(canvasId) ? world.canvasToWorldCoordinates(canvasId) : undefined;
-        const scale = scaleOf(canvasId);
-        return origin && toPixel(viewport, origin[0] + x * scale, origin[1] + y * scale);
+        const at = placementIn(world, canvasId);
+        return at && toPixel(viewport, at.x + x * at.scale, at.y + y * at.scale);
       };
       const pxPerCanvasPx: Placement['pxPerCanvasPx'] = (canvasId) => {
         const a = pixelOf(canvasId, 0, 0);

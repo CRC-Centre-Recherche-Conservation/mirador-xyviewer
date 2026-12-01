@@ -49,6 +49,14 @@ describe('framing', () => {
     expect(v.y).toBeCloseTo(150);
   });
 
+  it('scales the box by the canvas scale of a book-view page', () => {
+    // 4000 px canvas shrunk to 0.5 next to a 2000 px one: canvas (3000, 3000) is world (offset + 1500, 1500).
+    const v = frameBox([2990, 2990, 20, 20], { x: 2000, y: 0, scale: 0.5 }, 1, 0.1);
+    expect(v.x).toBeCloseTo(3500);
+    expect(v.y).toBeCloseTo(1500);
+    expect(v.zoom).toBeCloseTo(1 / (20 * 0.5 * 1.2));
+  });
+
   it('pans only when the box is not fully in view, keeping the zoom (real Mirador values)', () => {
     // 2000 px wide view centred on (1500, 2000), 1:1 container
     const view = { x: 1500, y: 2000, zoom: 0.0005 };
@@ -62,5 +70,13 @@ describe('framing', () => {
     const view = { x: 4500, y: 2000, zoom: 0.0005 };
     expect(panIfOutOfView([1400, 1900, 50, 50], { x: 3000, y: 0 }, view, 1)).toBeNull();
     expect(panIfOutOfView([1400, 1900, 50, 50], origin, view, 1)).not.toBeNull();
+  });
+
+  it('tests and centres the box scaled by the canvas scale', () => {
+    const at = { x: 2000, y: 0, scale: 0.5 };
+    expect(panIfOutOfView([2990, 2990, 20, 20], at, { x: 3500, y: 1500, zoom: 0.0005 }, 1)).toBeNull();
+    const moved = panIfOutOfView([2990, 2990, 20, 20], at, { x: 0, y: 0, zoom: 0.0005 }, 1);
+    expect(moved?.x).toBeCloseTo(3500);
+    expect(moved?.y).toBeCloseTo(1500);
   });
 });
