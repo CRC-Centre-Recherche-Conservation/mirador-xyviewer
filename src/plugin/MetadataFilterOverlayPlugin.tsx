@@ -6,7 +6,7 @@
  * `annotations` prop, in sync with the side-panel list. Wraps AnnotationsOverlay.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { MiradorPlugin } from '../types/mirador';
 import { containPlugin } from './containPlugin';
 import { filterLists, storeLookup, useFilterRevision, withAnnotations, type HiddenLookup, type OverlayAnnotationList } from './overlayChain';
@@ -50,25 +50,13 @@ export const MetadataFilterOverlayPluginComponent: React.FC<PluginWrapperProps> 
   children,
 }) => {
   const { windowId, annotations, selectedAnnotationId } = targetProps;
-  const [caughtUp, setCaughtUp] = useState(0);
-  const version = useFilterRevision(windowId) + caughtUp;
+  const version = useFilterRevision(windowId);
 
   const filtered = useMemo(
     () => (annotations ? filterOverlayAnnotations(annotations, storeLookup(windowId), selectedAnnotationId) : annotations),
     // `version` forces a recompute when the store changes.
     [annotations, windowId, selectedAnnotationId, version],
   );
-
-  const renderedRef = useRef(filtered);
-  renderedRef.current = filtered;
-
-  // Catch up with filters initialized between render and subscription.
-  useEffect(() => {
-    if (annotations && renderedRef.current === annotations
-      && filterOverlayAnnotations(annotations, storeLookup(windowId), selectedAnnotationId) !== annotations) {
-      setCaughtUp((v) => v + 1);
-    }
-  }, [windowId]);
 
   if (children) return <>{withAnnotations(children, filtered)}</>;
   return <TargetComponent {...targetProps} annotations={filtered} />;

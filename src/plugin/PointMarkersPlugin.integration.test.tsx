@@ -12,7 +12,7 @@ import { Provider } from 'react-redux';
 import { PluginProvider, withPlugins, OSDReferences as OSDReferencesTyped, AnnotationItem } from 'mirador';
 import { metadataFiltersPlugin } from './MetadataFiltersPlugin';
 import { selectionHighlightPlugin } from './SelectionHighlightPlugin';
-import { pointMarkersPlugin, mapStateToProps } from './PointMarkersPlugin';
+import { pointMarkersPlugin, mapStateToProps, PointMarkersPluginComponent } from './PointMarkersPlugin';
 import { filtersStore } from '../state/filtersStore';
 import { createCircleSvgSelector } from '../utils/annotationSelectors';
 import type { MiradorPlugin, MiradorState } from '../types/mirador';
@@ -130,6 +130,38 @@ describe('Mirador drawing rules', () => {
     const viewer = mountPoint({ drawAnnotations: false, selectedAnnotationId: 'p', highlightAllAnnotations: true });
     await waitFor(() => expect(seen.length).toBeGreaterThan(0));
     expect(viewer.canvas.querySelector('[data-xyviewer-point-marker]')).toBeNull();
+  });
+});
+
+describe('filters initialized between render and subscription', () => {
+  it('hides the points the late filter hides', async () => {
+    const annos = [{ id: 'a', metadata: meta('one') }, { id: 'b', metadata: meta('two') }];
+    let done = false;
+    // Initializes the filters while the markers' parent is rendering, before its effects ran.
+    const LateTarget = () => {
+      if (!done) {
+        done = true;
+        filtersStore.initializeFromAnnotations('w', 'c1', annos as never, true, ['en']);
+        filtersStore.toggleValue('w', 'c1', 'meta:kind', 'two');
+        filtersStore.updateHiddenAnnotations('w', 'c1', annos as never);
+      }
+      return null;
+    };
+    const viewer = fakeViewer();
+    const lists = [{
+      id: 'l',
+      resources: [
+        item('a', createCircleSvgSelector(30, 40, 7), meta('one')),
+        item('b', createCircleSvgSelector(50, 60, 7), meta('two')),
+      ],
+    }];
+    render(
+      <PointMarkersPluginComponent
+        targetProps={{ windowId: 'w', viewer, annotations: lists, highlightAllAnnotations: true } as never}
+        TargetComponent={LateTarget as never}
+      />,
+    );
+    await waitFor(() => expect(viewer.canvas.querySelectorAll('[data-xyviewer-point-marker]')).toHaveLength(1));
   });
 });
 

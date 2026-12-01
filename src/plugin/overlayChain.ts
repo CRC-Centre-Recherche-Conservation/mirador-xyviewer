@@ -3,7 +3,7 @@
  * `annotations` prop (metadata filter, point markers).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { filtersStore } from '../state/filtersStore';
 
 /** Hidden ids of a canvas, or undefined when no filter is active for it. */
@@ -75,19 +75,32 @@ export function filterLists<T extends OverlayAnnotationList>(
   return changed ? out : lists;
 }
 
-/** Counter that changes whenever what the metadata filter hides may have changed for the window. */
+// Per-window revision, bumped by one module-level listener so a change between render and
+// subscription is still seen (useSyncExternalStore re-checks the snapshot after subscribing).
+const revisions = new Map<string, number>();
+const revisionListeners = new Set<() => void>();
+let attached = false;
+
+function attachFiltersListener(): void {
+  if (attached) return;
+  attached = true;
+  filtersStore.subscribe((event) => {
+    // Only events that can change what is hidden; UI-only ones (toggle-group) would churn the overlay.
+    if (event.type !== 'update-hidden' && event.type !== 'init' && event.type !== 'clear') return;
+    revisions.set(event.windowId, (revisions.get(event.windowId) ?? 0) + 1);
+    revisionListeners.forEach((l) => l());
+  });
+}
+
+const subscribeRevision = (listener: () => void) => {
+  revisionListeners.add(listener);
+  return () => {
+    revisionListeners.delete(listener);
+  };
+};
+
+/** Changes whenever what the metadata filter hides may have changed for the window. */
 export function useFilterRevision(windowId: string): number {
-  const [version, setVersion] = useState(0);
-  useEffect(
-    () =>
-      filtersStore.subscribe((event) => {
-        // Only events that can change what is hidden; UI-only ones (toggle-group) would churn the overlay.
-        if (event.windowId === windowId
-          && (event.type === 'update-hidden' || event.type === 'init' || event.type === 'clear')) {
-          setVersion((v) => v + 1);
-        }
-      }),
-    [windowId],
-  );
-  return version;
+  attachFiltersListener();
+  return useSyncExternalStore(subscribeRevision, () => revisions.get(windowId) ?? 0);
 }
