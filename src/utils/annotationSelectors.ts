@@ -351,6 +351,7 @@ function pathPoints(d: string): Point[] {
     if (!arity) continue;
     const nums = extractNumbers(m[2]);
     for (let i = 0; i + arity <= nums.length; i += arity) {
+      if (points.length > MAX_POINTS) break;
       const seg = nums.slice(i, i + arity);
       if (cmd === 'H' || cmd === 'V') {
         if (cmd === 'H') cx = rel ? cx + seg[0] : seg[0];
@@ -410,7 +411,8 @@ export function svgBounds(svg: string): [number, number, number, number] | null 
     if (sizeAttr && attr(tag, sizeAttr) === undefined) continue;
     switch (m[1].toLowerCase()) {
       case 'path':
-        points.push(...pathPoints(attr(tag, 'd') ?? ''));
+        // No spread: a long path would overflow the argument limit.
+        for (const p of pathPoints(attr(tag, 'd') ?? '')) points.push(p);
         break;
       case 'polygon':
       case 'polyline': {

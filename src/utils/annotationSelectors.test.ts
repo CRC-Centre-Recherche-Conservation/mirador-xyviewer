@@ -389,6 +389,12 @@ describe('colour validation', () => {
 });
 
 describe('svgBounds', () => {
+  it('reads a path with one huge command without overflowing the stack', () => {
+    const d = `M0 0H${'1 '.repeat(127_000)}`;
+    expect(d.length).toBeLessThan(256_000);
+    expect(svgBounds(`<svg><path d="${d}"/></svg>`)).toEqual([0, 0, 1, 0]);
+  });
+
   it('reads a polygon path with negative and decimal coordinates', () => {
     expect(svgBounds('<svg><path d="M -10.5 20 L 30 40.25 L 50 -60 Z"/></svg>')).toEqual([-10.5, -60, 60.5, 100.25]);
   });
