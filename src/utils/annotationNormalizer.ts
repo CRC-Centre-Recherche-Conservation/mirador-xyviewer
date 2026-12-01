@@ -212,8 +212,8 @@ const stripPrefix = (type: string): string =>
 /** Strip only the Open Annotation namespace (`oa:x` / `…/ns/oa#x`); other prefixes such as `sc:` stay. */
 const stripOa = (v: string): string => v.replace(/^(?:oa:|https?:\/\/www\.w3\.org\/ns\/oa#)/, '') || v;
 
-/** String value of a JSON-LD reference: a string, or an object's `@id` / `id`. */
-const refId = (v: unknown): string | undefined => {
+/** String value of a reference, whatever the IIIF version: a string, or an object's `@id` / `id`. */
+export const refId = (v: unknown): string | undefined => {
   if (typeof v === 'string') return v;
   if (!isObject(v)) return undefined;
   const id = v['@id'] ?? v.id;
@@ -771,5 +771,41 @@ export function normalizeAnnotationPages(
     });
   }
   pagesCache.set(canvasAnnotations, out);
+  return out;
+}
+
+/** Canvas summary read from a manifest. */
+export interface CanvasInfo {
+  id: string;
+  label?: LocalizedString | string;
+  width?: number;
+  height?: number;
+}
+
+const canvasCache = new WeakMap<object, CanvasInfo[]>();
+
+/** Canvases of a manifest (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
+export function manifestCanvases(manifestJson: unknown): CanvasInfo[] {
+  if (!isObject(manifestJson)) return [];
+  const cached = canvasCache.get(manifestJson);
+  if (cached) return cached;
+  const raw: unknown[] = Array.isArray(manifestJson.items)
+    ? manifestJson.items
+    : Array.isArray(manifestJson.sequences)
+      ? (manifestJson.sequences as unknown[]).flatMap((s) => (isObject(s) && Array.isArray(s.canvases) ? s.canvases : []))
+      : [];
+  const out: CanvasInfo[] = [];
+  for (const c of raw) {
+    if (!isObject(c)) continue;
+    const id = refId(c);
+    if (!id) continue;
+    out.push({
+      id,
+      label: c.label as CanvasInfo['label'],
+      width: typeof c.width === 'number' ? c.width : undefined,
+      height: typeof c.height === 'number' ? c.height : undefined,
+    });
+  }
+  canvasCache.set(manifestJson, out);
   return out;
 }

@@ -8,7 +8,6 @@ import {
   getLinkIndex,
   hoverGroup,
   linkedIdsOnCanvas,
-  manifestCanvases,
   metadataValue,
   resolveLinkedAnnotationId,
 } from './linkIndex';
@@ -83,15 +82,6 @@ describe('collectLinkingBodies', () => {
       { type: 'Choice', items: [{ type: 'List', items: [{ ...link, source: 'y' }] }] },
     ] as unknown as AnnotationBody[];
     expect(collectLinkingBodies(body).map((b) => b.source)).toEqual(['x', 'y']);
-  });
-});
-
-describe('manifestCanvases', () => {
-  it('reads Presentation 3 and 2 canvases', () => {
-    expect(manifestCanvases(manifest).map((c) => c.id)).toEqual([CANVAS, OTHER]);
-    const v2 = { sequences: [{ canvases: [{ '@id': 'c1', label: 'one', width: 10, height: 20 }] }] };
-    expect(manifestCanvases(v2)).toEqual([{ id: 'c1', label: 'one', width: 10, height: 20 }]);
-    expect(manifestCanvases(undefined)).toEqual([]);
   });
 });
 

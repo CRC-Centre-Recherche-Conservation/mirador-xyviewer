@@ -17,6 +17,8 @@ import {
   registerAnnotationAdapter,
   ANNOTATION_ADAPTERS,
   isContentSearchResponse,
+  manifestCanvases,
+  refId,
   type AnnotationAdapter,
 } from './annotationNormalizer';
 import {
@@ -861,5 +863,30 @@ describe('normalizer keeps link language', () => {
       items: [{ id: 'a', type: 'Annotation', target: 'c', body: { type: 'TextualBody', value: 'x' }, homepage: [{ id: 'https://x.org/fr', type: 'Text', language: ['fr'] }] }],
     });
     expect((a.homepage as Array<{ language?: string[] }>)[0].language).toEqual(['fr']);
+  });
+});
+
+describe('manifestCanvases', () => {
+  it('reads Presentation 3 and 2 canvases', () => {
+    const v3 = { items: [{ id: 'c1', label: { en: ['one'] }, width: 1, height: 2 }, 'junk', { type: 'Canvas' }] };
+    expect(manifestCanvases(v3)).toEqual([{ id: 'c1', label: { en: ['one'] }, width: 1, height: 2 }]);
+    const v2 = { sequences: [{ canvases: [{ '@id': 'c1', label: 'one', width: 10, height: 20 }] }] };
+    expect(manifestCanvases(v2)).toEqual([{ id: 'c1', label: 'one', width: 10, height: 20 }]);
+    expect(manifestCanvases(undefined)).toEqual([]);
+  });
+
+  it('caches per manifest object', () => {
+    const m = { items: [{ id: 'c1' }] };
+    expect(manifestCanvases(m)).toBe(manifestCanvases(m));
+  });
+});
+
+describe('refId', () => {
+  it('reads `@id` or `id` from an object, or a string as is', () => {
+    expect(refId({ id: 'a' })).toBe('a');
+    expect(refId({ '@id': 'b' })).toBe('b');
+    expect(refId('c')).toBe('c');
+    expect(refId({ id: 3 })).toBeUndefined();
+    expect(refId(null)).toBeUndefined();
   });
 });

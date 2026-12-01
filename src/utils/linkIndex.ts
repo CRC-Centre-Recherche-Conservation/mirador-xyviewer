@@ -5,7 +5,7 @@
  * No network access: a target that is not loaded stays unresolved.
  */
 
-import type { AnnotationBody, IIIFAnnotation, LocalizedString, SpecificResourceBody } from '../types/iiif';
+import type { AnnotationBody, IIIFAnnotation, SpecificResourceBody } from '../types/iiif';
 import {
   isItemsBody,
   MAX_BODY_DEPTH,
@@ -15,17 +15,10 @@ import {
   stringPurposes,
 } from '../types/iiif';
 import type { MiradorState } from '../types/mirador';
-import { normalizeAnnotationResources } from './annotationNormalizer';
+import { normalizeAnnotationResources, manifestCanvases, type CanvasInfo } from './annotationNormalizer';
 import { getLocalizedString, getLocalizedStrings } from './localization';
 import { isValidUrl, metadataPlainText } from './security';
 import { rawLastSegment } from './termFacets';
-
-export interface CanvasInfo {
-  id: string;
-  label?: LocalizedString | string;
-  width?: number;
-  height?: number;
-}
 
 export interface LinkedEntry {
   /** Base id (without `#target-N`). */
@@ -105,33 +98,6 @@ export function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
 }
 
 export const EMPTY_LINK_INDEX: LinkIndex = { entries: new Map(), forward: new Map(), inverse: new Map(), canvases: [] };
-
-/** Canvases of a manifest (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
-const canvasCache = new WeakMap<object, CanvasInfo[]>();
-export function manifestCanvases(manifestJson: unknown): CanvasInfo[] {
-  if (!isObject(manifestJson)) return [];
-  const cached = canvasCache.get(manifestJson);
-  if (cached) return cached;
-  const raw: unknown[] = Array.isArray(manifestJson.items)
-    ? manifestJson.items
-    : Array.isArray(manifestJson.sequences)
-      ? (manifestJson.sequences as unknown[]).flatMap((s) => (isObject(s) && Array.isArray(s.canvases) ? s.canvases : []))
-      : [];
-  const out: CanvasInfo[] = [];
-  for (const c of raw) {
-    if (!isObject(c)) continue;
-    const id = typeof c.id === 'string' ? c.id : typeof c['@id'] === 'string' ? c['@id'] : '';
-    if (!id) continue;
-    out.push({
-      id,
-      label: c.label as CanvasInfo['label'],
-      width: typeof c.width === 'number' ? c.width : undefined,
-      height: typeof c.height === 'number' ? c.height : undefined,
-    });
-  }
-  canvasCache.set(manifestJson, out);
-  return out;
-}
 
 /** Linked base ids of one annotation, in order and without duplicates. */
 const linksOfCache = new WeakMap<object, string[]>();
