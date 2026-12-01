@@ -8,6 +8,7 @@ import {
   parseXYWH,
   pointOf,
   sanitizeAreaStyle,
+  svgBounds,
 } from './annotationSelectors';
 import { transformPointAnnotations } from './annotationTransformer';
 import { normalizeAnnotationResources } from './annotationNormalizer';
@@ -384,5 +385,48 @@ describe('colour validation', () => {
     expect(sanitizeAreaStyle({ stroke: 'url(x)', fill: 'blue', strokeWidth: 500 })).toEqual({ fill: 'blue' });
     expect(sanitizeAreaStyle({ strokeWidth: 3 })).toEqual({ strokeWidth: 3 });
     expect(sanitizeAreaStyle('x')).toEqual({});
+  });
+});
+
+describe('svgBounds', () => {
+  it('reads a polygon path with negative and decimal coordinates', () => {
+    expect(svgBounds('<svg><path d="M -10.5 20 L 30 40.25 L 50 -60 Z"/></svg>')).toEqual([-10.5, -60, 60.5, 100.25]);
+  });
+
+  it('reads polygon, rect, circle and ellipse SVG shapes', () => {
+    expect(svgBounds('<svg><polygon points="0,0 10,5 4,-8"/></svg>')).toEqual([0, -8, 10, 13]);
+    expect(svgBounds('<svg><rect x="5" y="6" width="10" height="20"/></svg>')).toEqual([5, 6, 10, 20]);
+    expect(svgBounds('<svg><circle cx="50" cy="50" r="10"/></svg>')).toEqual([40, 40, 20, 20]);
+    expect(svgBounds('<svg><ellipse cx="50" cy="50" rx="10" ry="5"/></svg>')).toEqual([40, 45, 20, 10]);
+  });
+
+  it('handles relative path commands', () => {
+    expect(svgBounds('<svg><path d="m 10 10 l 20 0 v 15 h -20 z"/></svg>')).toEqual([10, 10, 20, 15]);
+  });
+
+  it('reads width, not stroke-width', () => {
+    expect(svgBounds('<svg><rect stroke-width="2" x="5" y="6" width="100" height="20"/></svg>')).toEqual([5, 6, 100, 20]);
+  });
+
+  it('does not take a producer semicircle for the marker', () => {
+    expect(svgBounds('<svg><path d="M 0 0 A 50 50 0 0 1 100 0"/></svg>')![2]).toBeGreaterThan(100);
+  });
+
+  it('survives 200k coordinates and hostile tag runs quickly', () => {
+    const t = Date.now();
+    const pts = Array.from({ length: 200000 }, (_, i) => `${i},${i}`).join(' ');
+    expect(svgBounds(`<svg><polygon points="${pts}"/></svg>`)).toBeNull();
+    expect(svgBounds('<path '.repeat(40000))).toBeNull();
+    expect(svgBounds(`<svg><path d="M 1 ${'1'.repeat(40000)}x"/></svg>`)).not.toBeUndefined();
+    expect(Date.now() - t).toBeLessThan(1500);
+  });
+
+  it('still reads a large-but-allowed polygon', () => {
+    const pts = Array.from({ length: 5000 }, (_, i) => `${i},${i}`).join(' ');
+    expect(svgBounds(`<svg><polygon points="${pts}"/></svg>`)).toEqual([0, 0, 4999, 4999]);
+  });
+
+  it('gives a lone move a point-sized box', () => {
+    expect(svgBounds('<svg><path d="M 100 188"/></svg>')).toEqual([88, 176, 24, 24]);
   });
 });

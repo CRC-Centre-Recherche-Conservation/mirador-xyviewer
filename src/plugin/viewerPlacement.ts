@@ -7,12 +7,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ReactReduxContext } from 'react-redux';
 import { OSDReferences, getCurrentCanvasWorld } from 'mirador';
 
-export interface OSDPointLike {
+interface OSDPointLike {
   x: number;
   y: number;
 }
 
-export interface OSDViewportLike {
+interface OSDViewportLike {
   viewportToViewerElementCoordinates: (point: OSDPointLike) => OSDPointLike;
   getCenter?: (current?: boolean) => OSDPointLike;
   getFlip?: () => boolean;
@@ -30,7 +30,7 @@ export interface OSDViewerLike {
   removeHandler: (event: string, handler: () => void) => void;
 }
 
-export interface WorldLike {
+interface WorldLike {
   canvasIds?: string[];
   canvasToWorldCoordinates: (canvasId: string) => number[];
   /** Absent in older Mirador builds: treated as 1. */
@@ -38,14 +38,14 @@ export interface WorldLike {
 }
 
 /** Where a canvas sits in the world: origin of its pixel (0, 0) and the factor applied to its pixels. */
-export interface CanvasPlacement {
+interface CanvasPlacement {
   x: number;
   y: number;
   scale: number;
 }
 
 /** Placement of `canvasId` in `world`, undefined when it is not shown. */
-export function placementIn(world: WorldLike | undefined, canvasId: string): CanvasPlacement | undefined {
+function placementIn(world: WorldLike | undefined, canvasId: string): CanvasPlacement | undefined {
   try {
     if (!world || (world.canvasIds && !world.canvasIds.includes(canvasId))) return undefined;
     const box = world.canvasToWorldCoordinates(canvasId);
@@ -77,7 +77,7 @@ export function viewerOf(windowId: string): OSDViewerLike | undefined {
 }
 
 /** Viewer element pixel of a world point; OpenSeadragon needs its own Point class. */
-export function toPixel(viewport: OSDViewportLike, x: number, y: number): OSDPointLike | undefined {
+function toPixel(viewport: OSDViewportLike, x: number, y: number): OSDPointLike | undefined {
   try {
     // OpenSeadragon needs its own Point (with rotate): clone the prototype of a real one.
     const center = viewport.getCenter?.(true);
@@ -107,7 +107,7 @@ export function panByPixels(viewport: OSDViewportLike, dx: number, dy: number): 
 }
 
 /** Conversions handed to a `place` callback. */
-export interface Placement {
+interface Placement {
   /** Viewer element pixel of a canvas pixel, undefined when the canvas is not in the world. */
   pixelOf: (canvasId: string, x: number, y: number) => OSDPointLike | undefined;
   /** Screen pixels per canvas pixel (zoom included), undefined when unknown. */

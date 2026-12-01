@@ -5,8 +5,7 @@
  */
 
 import type { IIIFAnnotation } from '../types/iiif';
-import { parsePoint, parseXYWH, DEFAULT_POINT_RADIUS } from '../utils/annotationSelectors';
-import { svgBounds } from './SelectionHighlightPlugin';
+import { parsePoint, parseXYWH, svgBounds, DEFAULT_POINT_RADIUS } from '../utils/annotationSelectors';
 
 export type Box = [number, number, number, number];
 

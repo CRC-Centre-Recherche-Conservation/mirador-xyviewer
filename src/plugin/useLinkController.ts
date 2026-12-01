@@ -17,8 +17,8 @@ import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, type LinkIndex } from 
 import { annotationBounds, frameBox, panIfOutOfView, unionBox, type Box } from './viewportFraming';
 import { canvasPlacement, viewerOf } from './viewerPlacement';
 
-export const HOVER_DEBOUNCE_MS = 50;
-export const NAVIGATION_TIMEOUT_MS = 5000;
+const HOVER_DEBOUNCE_MS = 50;
+const NAVIGATION_TIMEOUT_MS = 5000;
 
 /**
  * The cross-canvas wait of each window. It outlives the panel that started it (Mirador
