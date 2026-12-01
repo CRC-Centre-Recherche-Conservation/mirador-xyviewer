@@ -239,7 +239,7 @@ describe('canvas of an entry', () => {
     expect(index.entries.get('y')?.canvasId).toBe(OTHER);
   });
 
-  it('makes a link to a target of another canvas an "other" row, even when listed under this page', () => {
+  it('makes a link to a target listed in this panel a "here" row, whatever its own target canvas', () => {
     const index = getLinkIndex(shared(), 'w1');
     const rows = buildLinkRows(collectLinkingBodies(index.entries.get('x')!.resource.body), {
       index,
@@ -248,6 +248,17 @@ describe('canvas of an entry', () => {
       prefs: ['en'],
     });
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'here', annotationId: 'y', canvasId: CANVAS });
+  });
+
+  it('still makes an unlisted target of another canvas an "other" row', () => {
+    const index = getLinkIndex(shared(), 'w1');
+    const rows = buildLinkRows(collectLinkingBodies(index.entries.get('x')!.resource.body), {
+      index,
+      canvasId: CANVAS,
+      canvasAnnotationIds: ['x'],
+      prefs: ['en'],
+    });
     expect(rows[0]).toMatchObject({ kind: 'other', canvasId: OTHER });
   });
 });

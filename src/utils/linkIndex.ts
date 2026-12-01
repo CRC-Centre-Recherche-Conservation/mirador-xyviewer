@@ -271,8 +271,8 @@ export function buildLinkRows(bodies: SpecificResourceBody[], env: LinkRowEnv): 
     const ownLabel = getLocalizedString(srLabel(body), prefs);
     const listedHere = listedIdsByBase(canvasAnnotationIds).get(base);
     const entry = index.entries.get(base);
-    // Listed under this page, but only "here" when its own target is this canvas.
-    const here = listedHere && (!entry || !canvasId || entry.canvasId === canvasId) ? (listedHere.find((id) => id === base) ?? listedHere[0]) : undefined;
+    // Listed in this panel: selectable here, whatever canvas its own target names.
+    const here = listedHere ? (listedHere.find((id) => id === base) ?? listedHere[0]) : undefined;
     const common = (annotationId: string | undefined, target: IIIFAnnotation | undefined) => ({
       key: base,
       n: rows.length + 1,
