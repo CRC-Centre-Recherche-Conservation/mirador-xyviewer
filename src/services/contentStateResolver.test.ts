@@ -152,14 +152,24 @@ describe('resolveContentState', () => {
     const failing = async () => { throw new Error('boom'); };
     const root = await resolveContentState(`${HOST}/cs`, { fetchJson: failing });
     expect(root.targets).toEqual([]);
-    expect(root.warnings[0]).toBe('A linked content state could not be loaded.');
+    expect(root.warnings[0]).toBe('The content state could not be loaded.');
 
     const nested = await resolveContentState({ kind: 'json', json: { id: CANVAS_A, type: 'Canvas' } }, { fetchJson: failing });
     expect(nested.targets).toEqual([{ canvasId: CANVAS_A }]);
-    expect(nested.warnings[0]).toMatch(/could not be loaded/);
+    expect(nested.warnings).toEqual(['A linked content state could not be loaded.']);
 
     const nonError = await resolveContentState(`${HOST}/cs`, { fetchJson: () => Promise.reject('x') });
     expect(nonError.warnings[0]).toMatch(/could not be loaded/);
+  });
+
+  it('warns and logs once when several drafts share a failing URI', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchJson = vi.fn().mockRejectedValue(new Error('boom'));
+    const json = [{ id: CANVAS_A, type: 'Canvas' }, { id: CANVAS_A, type: 'Canvas' }];
+    const r = await resolveContentState({ kind: 'json', json }, { fetchJson });
+    expect(r.warnings).toEqual(['A linked content state could not be loaded.']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('rejects dangerous or malformed input with a warning', async () => {

@@ -226,4 +226,33 @@ describe('MetadataDisplay link language', () => {
     );
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });
+
+  it('drops hidden links before choosing the language', () => {
+    render(
+      <LanguageProvider language="fr">
+        <MetadataDisplay
+          seeAlso={[
+            { id: 'https://example.org/raw', language: ['fr'] },
+            { id: 'https://example.org/X', label: loc('X'), language: ['en'] },
+          ]}
+          hiddenSeeAlsoIds={new Set(['https://example.org/raw'])}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'X' })).toHaveAttribute('href', 'https://example.org/X');
+  });
+
+  it('drops invalid URLs before choosing the language', () => {
+    render(
+      <LanguageProvider language="fr">
+        <MetadataDisplay
+          seeAlso={[
+            { id: 'javascript:alert(1)', language: ['fr'] },
+            { id: 'https://example.org/X', label: loc('X'), language: ['en'] },
+          ]}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
 });

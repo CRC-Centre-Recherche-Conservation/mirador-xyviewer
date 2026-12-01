@@ -31,6 +31,19 @@ describe('filterLinksByLanguage', () => {
     expect(filterLinksByLanguage([en, fr], ['de'])).toEqual([en, fr]);
     expect(filterLinksByLanguage([en, fr], undefined)).toEqual([en, fr]);
   });
+  it.each(['und', 'ZXX', 'mul', 'none', '@none'])('treats %s as untagged', (code) => {
+    const neutral = { id: 'n', language: [code] };
+    expect(linkLanguages(neutral)).toEqual([]);
+    expect(filterLinksByLanguage([en, neutral, fr], ['fr'])).toEqual([neutral, fr]);
+  });
+  it('matches the same primary subtag as a last resort', () => {
+    const frFR = { id: 'x', language: ['fr-FR'] };
+    expect(filterLinksByLanguage([en, frFR], 'fr-CA')).toEqual([frFR]);
+  });
+  it('prefers an exact match on a later language over a primary match', () => {
+    const frFR = { id: 'x', language: ['fr-FR'] };
+    expect(filterLinksByLanguage([en, frFR], ['fr-CA', 'en'])).toEqual([en]);
+  });
   it('keeps several matches', () => {
     const multi = { id: 'm', language: ['fr', 'en'] };
     expect(filterLinksByLanguage([multi, fr, en], 'fr')).toEqual([multi, fr]);

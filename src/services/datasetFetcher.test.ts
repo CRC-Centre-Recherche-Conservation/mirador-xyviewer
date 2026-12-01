@@ -271,6 +271,18 @@ describe('fetchDataset — network and response guards', () => {
   });
 });
 
+describe('fetchDataset — waiter of an aborted request', () => {
+  it('fetches on its own instead of reporting "Request aborted"', async () => {
+    const aborted = Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    aborted.catch(() => {});
+    cache.getPendingRequest.mockReturnValueOnce(aborted);
+    vi.mocked(global.fetch).mockResolvedValue(streamResponse('x,y\n1,2\n3,4'));
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.status).toBe('success');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('fetchDataset — abort per reading', () => {
   it('aborting one reading of a URL leaves the other request running', async () => {
     const signals: AbortSignal[] = [];
@@ -372,6 +384,16 @@ describe('fetchDataset — IIIF Auth request options', () => {
     expect(debug).toHaveBeenCalledWith(expect.stringContaining('configureDatasetRequests'));
     debug.mockRestore();
   });
+
+  it('redacts the URL in the 401 console hint', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    vi.mocked(global.fetch).mockResolvedValue(
+      streamResponse('', { ok: false, status: 401, statusText: 'Unauthorized' }),
+    );
+    await fetchDataset(`${URL_OK}?sig=SECRET`, 'text/csv', 'L');
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('SECRET');
+    debug.mockRestore();
+  });
 });
 
 // --- Authenticated download ------------------------------------------------
@@ -408,13 +430,20 @@ describe('fetchDatasetBlob — authenticated download', () => {
     await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ authRequired: true });
   });
 
+  it('throws a classified friendly error, not the raw HTTP line', async () => {
+    vi.mocked(global.fetch).mockResolvedValue(blobResponse('x', { ok: false, status: 404, statusText: 'Not Found' }));
+    const err = await fetchDatasetBlob(URL_OK).catch((e) => e);
+    expect(err).toMatchObject({ name: 'DatasetFetchError', reason: 'not-found', status: 404 });
+    expect(err.message).not.toMatch(/HTTP|404/);
+  });
+
   it('rejects a declared Content-Length above the download cap', async () => {
     vi.mocked(global.fetch).mockResolvedValue({
       ok: true, status: 200, statusText: 'OK',
       headers: new Headers({ 'content-length': String(MAX_DOWNLOAD_SIZE + 1) }),
       blob: async () => new Blob(['x']),
     } as unknown as Response);
-    await expect(fetchDatasetBlob(URL_OK)).rejects.toThrow(/maximum download size/);
+    await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ reason: 'too-large', message: 'This file is too large to download here.' });
   });
 
   it('cancels the stream once the cap is exceeded', async () => {
@@ -426,7 +455,7 @@ describe('fetchDatasetBlob — authenticated download', () => {
       headers: new Headers(),
       body: { getReader: () => ({ read: async () => reads.shift(), cancel }) },
     } as unknown as Response);
-    await expect(fetchDatasetBlob(URL_OK)).rejects.toThrow(/maximum download size/);
+    await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ reason: 'too-large', message: 'This file is too large to download here.' });
     expect(cancel).toHaveBeenCalled();
   });
 
@@ -443,7 +472,7 @@ describe('fetchDatasetBlob — authenticated download', () => {
   });
 
   it('rejects a non-http(s) URL before fetching', async () => {
-    await expect(fetchDatasetBlob('ftp://x/y.csv')).rejects.toThrow(/Invalid URL/);
+    await expect(fetchDatasetBlob('ftp://x/y.csv')).rejects.toMatchObject({ reason: 'invalid-url' });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

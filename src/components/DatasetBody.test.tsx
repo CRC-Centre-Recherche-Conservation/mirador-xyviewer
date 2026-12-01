@@ -87,6 +87,20 @@ describe('DatasetBody', () => {
     }
   });
 
+  it('logs a failed download once, redacted, and shows nothing raw', async () => {
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+    vi.mocked(fetchDatasetFile).mockRejectedValue(
+      Object.assign(new Error('The data file could not be found.'), { name: 'DatasetFetchError', status: 404 }),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<DatasetBody body={{ ...body, id: 'https://example.org/d.csv?sig=SECRET', format: 'application/octet-stream' }} />);
+    fireEvent.click(screen.getByRole('button', { name: /open resource/i }));
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET');
+    expect(screen.queryByText(/HTTP|404/)).toBeNull();
+    warn.mockRestore();
+  });
+
   it('renders an error Alert when the dataset URL itself is invalid', () => {
     vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Invalid URL' });
     render(<DatasetBody body={{ ...body, id: 'not-a-valid-url' }} />);

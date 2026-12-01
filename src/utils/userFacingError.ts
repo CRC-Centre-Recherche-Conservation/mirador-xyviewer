@@ -3,14 +3,23 @@
  * here, never into the rendered message.
  */
 
-/** Origin + path only: query and fragment may carry signed tokens. */
+const MAX_LOGGED_URL = 200;
+
+/** Origin + path only (query, fragment and userinfo may carry secrets); other schemes are fully redacted; capped. */
 export function redactUrl(url: string): string {
   try {
     const u = new URL(url);
-    return `${u.origin}${u.pathname}`;
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return `${u.protocol}[redacted]`;
+    const out = `${u.origin}${u.pathname}`;
+    return out.length > MAX_LOGGED_URL ? `${out.slice(0, MAX_LOGGED_URL)}…` : out;
   } catch {
     return '[invalid url]';
   }
+}
+
+/** Error message with any http(s) URL in it redacted. */
+export function redactMessage(error: unknown): string | undefined {
+  return error instanceof Error ? error.message.replace(/https?:\/\/[^\s"'<>]+/gi, (m) => redactUrl(m)) : undefined;
 }
 
 export interface FailureDetails {
@@ -31,7 +40,7 @@ export function logFailure(context: string, details: FailureDetails = {}): void 
     status: details.status ?? (typeof carried?.status === 'number' ? carried.status : undefined),
     statusText: details.statusText,
     error: err?.name,
-    message: err?.message,
+    message: redactMessage(err),
     url: details.url === undefined ? undefined : redactUrl(details.url),
   });
 }

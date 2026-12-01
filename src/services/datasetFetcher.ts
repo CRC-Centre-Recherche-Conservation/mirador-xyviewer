@@ -18,6 +18,7 @@ import { datasetCache } from './datasetCache';
 import { parseDataset } from './datasetParser';
 import { parseXyReading } from '../utils/xyReading';
 import { filenameFromContentDisposition } from '../utils/downloadName';
+import { redactUrl } from '../utils/userFacingError';
 
 /** Active abort controllers by URL */
 const abortControllers = new Map<string, AbortController>();
@@ -119,7 +120,7 @@ export async function fetchDatasetFile(
   context?: DatasetRequestContext
 ): Promise<{ blob: Blob; filename: string }> {
   if (!isValidUrl(url)) {
-    throw new Error('Invalid URL: Only http/https protocols are allowed');
+    throw new DatasetFetchError('invalid-url', DATASET_ERROR_MESSAGES['invalid-url']);
   }
   const { credentials, headers } = await resolveRequestOptions(url, options, context);
   const response = await fetch(url, { method: 'GET', headers, credentials });
@@ -127,12 +128,13 @@ export async function fetchDatasetFile(
     if (response.status === 401 || response.status === 403) {
       throw new DatasetAuthError('Access denied — sign in to download this file.');
     }
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    const reason = reasonFromStatus(response.status);
+    throw new DatasetFetchError(reason, DATASET_ERROR_MESSAGES[reason], response.status, response.statusText);
   }
   // Only readable cross-origin when the server exposes Content-Disposition (CORS).
   const filename = filenameFromContentDisposition(response.headers?.get?.('content-disposition'));
   const contentType = response.headers?.get?.('content-type') ?? '';
-  const tooLarge = () => new Error(`File exceeds maximum download size of ${MAX_DOWNLOAD_SIZE} bytes`);
+  const tooLarge = () => new DatasetFetchError('too-large', 'This file is too large to download here.');
   const declared = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(declared) && declared > MAX_DOWNLOAD_SIZE) throw tooLarge();
 
@@ -228,10 +230,12 @@ export async function fetchDataset(
       const data = await pending;
       return { status: 'success', data };
     } catch (error) {
-      // The request owner logs; a waiter only reports.
-      if (error instanceof Error && error.name === 'AbortError') {
-        return { status: 'error', error: 'Request aborted' };
+      // The owner was aborted by another caller (or a remount): fetch on our own instead of
+      // reporting an abort nobody asked for. The finished request is no longer registered.
+      if (error instanceof Error && error.name === 'AbortError' && datasetCache.getPendingRequest(cacheKey) !== pending) {
+        return fetchDataset(url, declaredMimeType, label, options, context, xyReading);
       }
+      // The request owner logs; a waiter only reports.
       return authOrError(error);
     }
   }
@@ -290,7 +294,7 @@ async function performFetch(
       // The thrown message surfaces in the DatasetBody Alert, so keep it
       // user-facing; the developer hint goes to the console instead.
       console.debug(
-        `[XYViewer] ${response.status} fetching dataset ${url}. If it is access-controlled, ` +
+        `[XYViewer] ${response.status} fetching dataset ${redactUrl(url)}. If it is access-controlled, ` +
           'provide credentials via configureDatasetRequests().'
       );
       throw new DatasetAuthError('Access denied — you may need to sign in to view this dataset.');

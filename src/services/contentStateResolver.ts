@@ -146,6 +146,8 @@ interface Walk {
   /** Documents already requested, so siblings reuse them. */
   cache: Map<string, Promise<unknown>>;
   warnings: string[];
+  /** URIs whose failure is already reported. */
+  failed: Set<string>;
 }
 
 /** Fetch once per URI, within the request budget. */
@@ -194,8 +196,12 @@ async function complete(
       }
       doc = await pending;
     } catch (e) {
-      logFailure('linked content state could not be loaded', { url: followId, error: e });
-      walk.warnings.push('A linked content state could not be loaded.');
+      // Drafts sharing a failing URI report it once.
+      if (!walk.failed.has(followId)) {
+        walk.failed.add(followId);
+        logFailure('content state could not be loaded', { url: followId, error: e });
+        walk.warnings.push(depth < 0 ? 'The content state could not be loaded.' : 'A linked content state could not be loaded.');
+      }
       out.push(target);
       continue;
     }
@@ -247,6 +253,7 @@ export async function resolveContentState(
     budget: options.maxFetches ?? DEFAULT_MAX_FETCHES,
     cache: new Map(),
     warnings,
+    failed: new Set(),
   };
 
   try {

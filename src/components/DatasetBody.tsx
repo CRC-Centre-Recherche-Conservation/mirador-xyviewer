@@ -29,6 +29,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { DatasetBody as DatasetBodyType, LocalizedString } from '../types/iiif';
 import type { SpectrumData, FetchStatus, DatasetRequestOptions, DatasetErrorReason } from '../types/dataset';
 import { DATASET_ERROR_MESSAGES, isRetryable } from '../services/datasetErrors';
+import { logFailure } from '../utils/userFacingError';
 import { fetchDataset, fetchDatasetFile, abortFetch, validateDatasetUrl, datasetCacheKey } from '../services/datasetFetcher';
 import {
   configureDatasetAuth,
@@ -379,7 +380,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
     } catch (err) {
       // A host onAuthRequired may reject (e.g. the user closed the popup); recover quietly
       // rather than surface an unhandled rejection. The user can Retry.
-      console.debug('[mirador-xyviewer] sign-in did not complete:', err);
+      logFailure('sign-in did not complete', { error: err });
     } finally {
       if (mountedRef.current) setSigningIn(false);
     }
@@ -419,7 +420,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       await triggerDownload(url, fallbackName, label);
     } catch (err) {
       if (!(err as { authRequired?: boolean }).authRequired || !authHandler) {
-        console.debug('[mirador-xyviewer] could not open dataset resource:', err);
+        logFailure('dataset resource could not be opened', { url, error: err });
         return;
       }
       setSigningIn(true);
@@ -431,7 +432,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
         if (!mountedRef.current) return;
         await triggerDownload(url, fallbackName, label);
       } catch (signInErr) {
-        console.debug('[mirador-xyviewer] could not open dataset resource after sign-in:', signInErr);
+        logFailure('dataset resource could not be opened after sign-in', { url, error: signInErr });
       } finally {
         if (mountedRef.current) setSigningIn(false);
       }

@@ -3,7 +3,7 @@
  * Renders IIIF metadata entries with proper localization
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Box, Typography, Link } from '@mui/material';
 import { SanitizedHtml } from 'mirador';
 import type { MetadataEntry, LocalizedString, SeeAlsoEntry } from '../types/iiif';
@@ -58,9 +58,8 @@ function collectLinks(
   const out: Array<{ item: SeeAlsoEntry; url: string }> = [];
   for (const list of lists) {
     const entries = list ? (Array.isArray(list) ? list : [list]) : [];
-    // IIIF §3.3.1: entries may declare `language`; keep those written for the reader.
-    const localized = prefs ? filterLinksByLanguage(entries.filter((e) => e && typeof e === 'object'), prefs) : entries;
-    for (const item of localized) {
+    const usable: Array<{ item: SeeAlsoEntry; url: string }> = [];
+    for (const item of entries) {
       if (!item || typeof item !== 'object') continue;
       const url = entryUrl(item);
       if (!url || !isValidUrl(url)) {
@@ -68,9 +67,16 @@ function collectLinks(
         continue;
       }
       if (hidden?.size && hidden.has(url)) continue;
-      if (seen.has(url)) continue;
-      seen.add(url);
-      out.push({ item, url });
+      usable.push({ item, url });
+    }
+    // IIIF §3.3.1: entries may declare `language`; keep those written for the reader. Done after the
+    // drops above, so a hidden or invalid link never decides which language is kept.
+    const kept = prefs ? new Set<unknown>(filterLinksByLanguage(usable.map((u) => u.item), prefs)) : undefined;
+    for (const entry of usable) {
+      if (kept && !kept.has(entry.item)) continue;
+      if (seen.has(entry.url)) continue;
+      seen.add(entry.url);
+      out.push(entry);
     }
   }
   return out;
@@ -111,7 +117,10 @@ export const MetadataDisplay: React.FC<MetadataDisplayProps> = ({
   const prefs = useLanguagePreferences();
   const labelText = getLocalizedString(label, prefs);
 
-  const links = collectLinks([homepage, rendering, seeAlso], hiddenSeeAlsoIds, prefs);
+  const links = useMemo(
+    () => collectLinks([homepage, rendering, seeAlso], hiddenSeeAlsoIds, prefs),
+    [homepage, rendering, seeAlso, hiddenSeeAlsoIds, prefs],
+  );
 
   if (!labelText && (!metadata || metadata.length === 0) && !annotationId && links.length === 0) {
     return null;

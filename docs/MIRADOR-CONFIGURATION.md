@@ -630,6 +630,10 @@ A target without a manifest (a lone Canvas) is skipped unless you pass
 `target.manifestJson`; dispatch Mirador's `receiveManifest(id, json)` before `addWindow`
 if the manifest is not reachable by URL. It then bypasses request postprocessors, so wrap the JSON with `transformEmbeddedAnnotationPages(json)` first to get embedded annotation pages displayed correctly.
 
+### Errors
+
+`fetchContentStateJson` rejects with generic texts and, for an HTTP failure, a numeric `error.status`; read that instead of parsing the message. `resolveContentState` reports problems in `warnings` (one per failing URI) and never throws.
+
 ### Security
 
 - Only `http(s)` URIs are accepted; `javascript:`, `data:`, `file:` and others are rejected, in

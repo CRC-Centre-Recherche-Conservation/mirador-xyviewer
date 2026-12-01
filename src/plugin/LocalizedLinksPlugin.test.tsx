@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { mapStateToProps, hiddenLinkIds, LocalizedLinksPluginComponent, localizedLinksPlugin } from './LocalizedLinksPlugin';
@@ -51,6 +52,13 @@ describe('hiddenLinkIds', () => {
   });
 });
 
+describe('hiddenLinkIds with a shared id', () => {
+  it('does not hide an id that a kept link also has', () => {
+    const json = { homepage: [{ id: 'https://x.org/p', language: 'en' }, { id: 'https://x.org/p', language: 'fr' }, { id: 'https://x.org/q', language: 'en' }] };
+    expect([...hiddenLinkIds(json, ['fr'])!.homepage]).toEqual(['https://x.org/q']);
+  });
+});
+
 describe('LocalizedLinksPluginComponent', () => {
   const Target = ({ homepage, seeAlso }: { homepage: Array<{ value: string }>; seeAlso: Array<{ value: string }> }) => (
     <ul>{[...homepage, ...seeAlso].map((l) => <li key={l.value}>{l.value}</li>)}</ul>
@@ -70,6 +78,19 @@ describe('LocalizedLinksPluginComponent', () => {
   it('passes everything through when nothing is hidden', () => {
     render(<LocalizedLinksPluginComponent targetProps={targetProps} TargetComponent={Target as never} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  });
+  it('feeds an inner wrap plugin that spreads targetProps with the filtered links', () => {
+    const hiddenLinkIds = mapStateToProps(state('fr'), own).hiddenLinkIds;
+    const Inner = ({ targetProps: tp, TargetComponent }: { targetProps: Record<string, unknown>; TargetComponent: React.ComponentType<Record<string, unknown>> }) => (
+      <TargetComponent {...tp} />
+    );
+    render(
+      <LocalizedLinksPluginComponent targetProps={targetProps} TargetComponent={Target as never} hiddenLinkIds={hiddenLinkIds}>
+        <Inner targetProps={targetProps} TargetComponent={Target as never} />
+      </LocalizedLinksPluginComponent>,
+    );
+    expect(screen.queryByText('https://x.org/en')).toBeNull();
+    expect(screen.getByText('https://x.org/fr')).toBeTruthy();
   });
   it('declares a wrap of ManifestRelatedLinks', () => {
     expect(localizedLinksPlugin).toMatchObject({ target: 'ManifestRelatedLinks', mode: 'wrap' });

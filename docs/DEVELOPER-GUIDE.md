@@ -173,7 +173,7 @@ Location: `src/plugin/LocalizedLinksPlugin.tsx` (wrap of `ManifestRelatedLinks`,
 
 Mirador's `getManifestHomepage`, `getManifestRelated`, `getManifestRenderings` and `getManifestSeeAlso` drop `language`, so a manifest that offers one page per language shows duplicates. `mapStateToProps` reads the raw manifest JSON, finds the `homepage` / `related` / `rendering` / `seeAlso` entries to hide with `filterLinksByLanguage` (`src/utils/linkLanguage.ts`) and the component filters Mirador's arrays by `value` (the resource id). The result is cached per manifest JSON and language so the mapping returns a stable object.
 
-Language: the companion window `locale` (Mirador's language picker), else `config.language`, then `config.fallbackLanguages` when set. Rule: entries without `language` are kept; tagged ones are kept when they match the first preferred language that any of them matches (exact tag or parent/child subtag, case-insensitive); if none matches, all are kept. `MetadataDisplay` applies the same helper to an annotation's `homepage` / `rendering` / `seeAlso` with the reader's `useLanguagePreferences()` list. The normalizer keeps `language` on those entries (v2 `related` included).
+Language: the companion window `locale` (Mirador's language picker), else `config.language`, then `config.fallbackLanguages` when set. Rule: entries without `language` (or tagged `und`, `zxx`, `mul`, `none`, `@none`) are kept; tagged ones are kept when they match the first preferred language that any of them matches (exact tag or parent/child subtag, case-insensitive); failing that, the first preferred language sharing a primary subtag with a link (`fr-CA` reader, `fr-FR` link); if none matches, all are kept. `MetadataDisplay` applies the same helper to an annotation's `homepage` / `rendering` / `seeAlso` with the reader's `useLanguagePreferences()` list. The normalizer keeps `language` on those entries (v2 `related` included).
 
 ## Components
 
@@ -374,6 +374,8 @@ fetch, URI following with depth and loop limits, file reading) implement IIIF Co
 1.0. They are public API and know nothing about any producer. See
 [Opening a IIIF Content State](MIRADOR-CONFIGURATION.md#opening-a-iiif-content-state) for
 usage and the security model; `demo/contentStateInputs.ts` is a reference host.
+
+Error texts are generic: `fetchContentStateJson` rejects with fixed messages (e.g. `The server could not provide it.`) that carry no URL or status text, and the resolver's `warnings` say only that a (linked) content state could not be loaded, once per failing URI. Detail goes to the console, URL redacted (`logFailure`). Hosts needing the HTTP status should read `error.status` on the rejection of `fetchContentStateJson`, not parse the message.
 
 ### Dataset Parser
 

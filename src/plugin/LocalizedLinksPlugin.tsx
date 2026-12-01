@@ -48,10 +48,12 @@ export function hiddenLinkIds(manifest: unknown, preferred: string[]): HiddenLin
     const links = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
       (l): l is Record<string, unknown> => !!l && typeof l === 'object',
     );
-    const kept = new Set(filterLinksByLanguage(links, preferred));
+    const keptLinks = new Set(filterLinksByLanguage(links, preferred));
+    // An id is hidden only when no kept link has it.
+    const keptIds = new Set([...keptLinks].map(linkId));
     for (const l of links) {
       const id = linkId(l);
-      if (id && !kept.has(l)) {
+      if (id && !keptLinks.has(l) && !keptIds.has(id)) {
         out[prop].add(id);
         any = true;
       }
@@ -117,8 +119,10 @@ export const LocalizedLinksPluginComponent: React.FC<PluginProps> = ({
         seeAlso: without(targetProps.seeAlso as Link[], hidden.seeAlso),
       }
     : targetProps;
-  // Later plugins of the wrap chain receive the filtered props too.
-  if (React.isValidElement(children)) return React.cloneElement(children as React.ReactElement<object>, props);
+  // Later plugins of the wrap chain receive the filtered props, also as `targetProps`.
+  if (React.isValidElement(children)) {
+    return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, { ...props, targetProps: props });
+  }
   return <TargetComponent {...props} />;
 };
 
