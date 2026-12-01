@@ -90,6 +90,15 @@ describe('PointMarkersOverlay', () => {
     expect(dots(canvas)).toHaveLength(1);
   });
 
+  it("drops a polled viewer when the window changes, instead of drawing in the previous window's canvas", () => {
+    const { viewer, canvas } = fakeViewer();
+    osd.refs.w = { current: viewer };
+    const { view, props } = mount([marker('a')]);
+    expect(dots(canvas)).toHaveLength(1);
+    view.rerender(<PointMarkersOverlay {...props} windowId="w2" />);
+    expect(dots(canvas)).toHaveLength(0);
+  });
+
   it('keeps looking for the viewer ref until Mirador fills it', async () => {
     vi.useFakeTimers();
     try {

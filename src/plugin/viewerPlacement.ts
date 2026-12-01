@@ -145,7 +145,8 @@ export function useViewerPlacement(
   viewerProp?: OSDViewerLike | null,
 ): OSDViewerLike | undefined {
   const store = useContext(ReactReduxContext)?.store;
-  const [found, setFound] = useState<OSDViewerLike | undefined>(() => (windowId ? viewerOf(windowId) : undefined));
+  // The polled viewer, with the window it belongs to: another window's is never used.
+  const [found, setFound] = useState(() => ({ windowId, viewer: windowId ? viewerOf(windowId) : undefined }));
   const placeRef = useRef(place);
   placeRef.current = place;
   const active = wanted && !!windowId;
@@ -161,7 +162,7 @@ export function useViewerPlacement(
       if (stopped) return;
       const current = viewerOf(windowId);
       if (current) {
-        setFound(current);
+        setFound((prev) => (prev.windowId === windowId && prev.viewer === current ? prev : { windowId, viewer: current }));
         return;
       }
       if (frame++ < LOOKUP_FRAMES) raf = requestAnimationFrame(look);
@@ -175,7 +176,7 @@ export function useViewerPlacement(
     };
   }, [active, windowId, fromProp]);
 
-  const viewer = fromProp ?? found;
+  const viewer = fromProp ?? (found.windowId === windowId ? found.viewer : undefined);
 
   // Layout effect: the first placement lands before paint (no flash at the origin).
   useLayoutEffect(() => {
