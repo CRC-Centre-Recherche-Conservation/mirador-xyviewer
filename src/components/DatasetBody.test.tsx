@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('DatasetBody', () => {
   it('links to the resource (no download) when the format is valid but not plottable', () => {
     // Valid URL, unsupported format (e.g. binary) → not an error: point to the resource.
-    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
     render(<DatasetBody body={{ ...body, format: 'application/octet-stream' }} />);
 
     expect(screen.getByText(/not supported for plotting/i)).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe('DatasetBody', () => {
   });
 
   it('opens the resource via an <a download> click (not window.open) so popup blockers allow it', async () => {
-    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
     vi.mocked(fetchDatasetFile).mockResolvedValue({ blob: new Blob(['x'], { type: 'text/csv' }), filename: '' });
 
     const origCreate = URL.createObjectURL;
@@ -88,7 +88,7 @@ describe('DatasetBody', () => {
   });
 
   it('logs a failed download once, redacted, and shows nothing raw', async () => {
-    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
     vi.mocked(fetchDatasetFile).mockRejectedValue(
       Object.assign(new Error('The data file could not be found.'), { name: 'DatasetFetchError', status: 404 }),
     );
@@ -102,7 +102,7 @@ describe('DatasetBody', () => {
   });
 
   it('renders an error Alert when the dataset URL itself is invalid', () => {
-    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Invalid URL' });
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'invalid-url', error: 'Invalid URL' });
     render(<DatasetBody body={{ ...body, id: 'not-a-valid-url' }} />);
     expect(screen.getByRole('alert')).toHaveTextContent('invalid address');
   });
@@ -178,7 +178,7 @@ describe('DatasetBody', () => {
       expect(screen.getByRole('button', { name: /^Load/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /download raw data/i })).toBeTruthy();
       cleanup();
-      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
       render(<DatasetBody body={withRaw} />);
       expect(screen.getByRole('button', { name: /download raw data/i })).toBeTruthy();
     });
@@ -373,7 +373,7 @@ describe('DatasetBody', () => {
     });
 
     it('signs in then downloads automatically when Open resource hits a 401 (one click)', async () => {
-      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
       const blobAuthError = Object.assign(new Error('401'), { authRequired: true });
       // First attempt is unauthenticated → 401; after the login the retry succeeds.
       vi.mocked(fetchDatasetFile)
@@ -403,7 +403,7 @@ describe('DatasetBody', () => {
     });
 
     it('downloads directly without a login when already authenticated', async () => {
-      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Unsupported MIME type' });
+      vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
       vi.mocked(fetchDatasetFile).mockResolvedValue({ blob: new Blob(['x'], { type: 'text/csv' }), filename: '' });
       const handler = vi.fn().mockResolvedValue(undefined);
       configureDatasetAuth(handler, { canStartLogin: () => true });

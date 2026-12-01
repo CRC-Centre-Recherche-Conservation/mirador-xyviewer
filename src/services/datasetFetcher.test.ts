@@ -92,6 +92,15 @@ describe('fetchDataset — validation guards', () => {
   });
 });
 
+describe('validateDatasetUrl', () => {
+  it('says which check failed, keeping valid and error', async () => {
+    const { validateDatasetUrl } = await import('./datasetFetcher');
+    expect(validateDatasetUrl(URL_OK, 'text/csv')).toEqual({ valid: true });
+    expect(validateDatasetUrl('ftp://x/y.csv', 'text/csv')).toMatchObject({ valid: false, reason: 'invalid-url', error: expect.any(String) });
+    expect(validateDatasetUrl(URL_OK, 'application/json')).toMatchObject({ valid: false, reason: 'unsupported-format', error: expect.any(String) });
+  });
+});
+
 describe('fetchDataset — cache and dedup', () => {
   it('returns cached data without fetching', async () => {
     cache.get.mockReturnValue(parsed);
