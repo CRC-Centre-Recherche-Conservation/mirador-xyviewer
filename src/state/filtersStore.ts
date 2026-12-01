@@ -16,8 +16,7 @@ import type { AnnotationBodyLabels } from '../types/mirador';
 import { metadataPlainText } from '../utils/security';
 import { getLocalizedString, getLocalizedStrings, resolvePreferredLanguages } from '../utils/localization';
 import { resolveLabels, termGroupCaption } from '../utils/annotationLabels';
-import { baseAnnotationId, collectLinkingBodies } from '../utils/linkIndex';
-import { srSourceId } from '../types/iiif';
+import { baseAnnotationId, linkedBaseIds } from '../utils/linkIndex';
 import { extractBodyFacets, FACET_PURPOSES, type FacetPurpose, type PropertyGroupOf } from '../utils/termFacets';
 
 /** Filter value entry */
@@ -364,7 +363,7 @@ class FiltersStore {
       }
     }
     const links = annotation.body
-      ? [...new Set(collectLinkingBodies(annotation.body).map((b) => baseAnnotationId(srSourceId(b))).filter(Boolean))]
+      ? linkedBaseIds(annotation.body)
       : [];
     return {
       id: annotation.id,

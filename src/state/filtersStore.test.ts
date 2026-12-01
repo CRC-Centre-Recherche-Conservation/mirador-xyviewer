@@ -817,3 +817,31 @@ describe('annotations without metadata', () => {
     });
   });
 });
+
+describe('"Not specified" selection that vanishes and comes back', () => {
+  const W = 'w-none';
+  const C = 'c-none';
+  // Other metadata keeps the annotation in the population when it has no Kind.
+  const meta = (v?: string) => [
+    { label: { en: ['Owner'] }, value: { en: ['x'] } },
+    ...(v ? [{ label: { en: ['Kind'] }, value: { en: [v] } }] : []),
+  ];
+  const noneOf = () =>
+    filtersStore.getGroups(W, C).find((g) => g.key === 'meta:kind')!.values.get('\u0000none');
+
+  it('restores the deselected state when the annotations lose then regain a member without a value', () => {
+    const bare = [{ id: 'a', metadata: meta() }, { id: 'b', metadata: meta('one') }];
+    const filled = [{ id: 'a', metadata: meta('one') }, { id: 'b', metadata: meta('one') }];
+    filtersStore.initializeFromAnnotations(W, C, bare);
+    filtersStore.toggleValue(W, C, 'meta:kind', '\u0000none');
+    expect(noneOf()!.selected).toBe(false);
+
+    // Same ids, new content: nobody lacks a value any more.
+    filtersStore.updateHiddenAnnotations(W, C, filled);
+    expect(noneOf()).toBeUndefined();
+
+    filtersStore.updateHiddenAnnotations(W, C, bare);
+    expect(noneOf()!.selected).toBe(false);
+    filtersStore.clearFilters(W, C);
+  });
+});
