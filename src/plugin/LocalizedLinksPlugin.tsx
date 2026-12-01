@@ -9,6 +9,7 @@
  */
 import React from 'react';
 import type { MiradorState, MiradorPlugin } from '../types/mirador';
+import { manifestLinks, refId, type ManifestLinkProperty } from '../utils/annotationNormalizer';
 import { filterLinksByLanguage } from '../utils/linkLanguage';
 import { containPlugin } from './containPlugin';
 import { withChainProps } from './overlayChain';
@@ -24,15 +25,12 @@ export interface HiddenLinkIds {
 }
 
 /** Manifest property behind each Mirador prop. */
-const PROPS: Array<[keyof HiddenLinkIds, string]> = [
+const PROPS: Array<[keyof HiddenLinkIds, ManifestLinkProperty]> = [
   ['homepage', 'homepage'],
   ['related', 'related'],
   ['renderings', 'rendering'],
   ['seeAlso', 'seeAlso'],
 ];
-
-const linkId = (l: Record<string, unknown>): string =>
-  typeof l.id === 'string' ? l.id : typeof l['@id'] === 'string' ? (l['@id'] as string) : '';
 
 /**
  * Ids of the links to hide for the given language preferences, or undefined when none.
@@ -40,20 +38,16 @@ const linkId = (l: Record<string, unknown>): string =>
  */
 export function hiddenLinkIds(manifest: unknown, preferred: string[]): HiddenLinkIds | undefined {
   if (!manifest || typeof manifest !== 'object') return undefined;
-  const json = manifest as Record<string, unknown>;
   const out = {} as Record<keyof HiddenLinkIds, Set<string>>;
   let any = false;
   for (const [prop, key] of PROPS) {
     out[prop] = new Set();
-    const raw = json[key];
-    const links = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
-      (l): l is Record<string, unknown> => !!l && typeof l === 'object',
-    );
+    const links = manifestLinks(manifest, key);
     const keptLinks = new Set(filterLinksByLanguage(links, preferred));
     // An id is hidden only when no kept link has it.
-    const keptIds = new Set([...keptLinks].map(linkId));
+    const keptIds = new Set([...keptLinks].map((l) => refId(l) ?? ''));
     for (const l of links) {
-      const id = linkId(l);
+      const id = refId(l) ?? '';
       if (id && !keptLinks.has(l) && !keptIds.has(id)) {
         out[prop].add(id);
         any = true;

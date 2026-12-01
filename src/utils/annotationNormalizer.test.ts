@@ -18,6 +18,7 @@ import {
   ANNOTATION_ADAPTERS,
   isContentSearchResponse,
   manifestCanvases,
+  manifestLinks,
   refId,
   type AnnotationAdapter,
 } from './annotationNormalizer';
@@ -888,5 +889,16 @@ describe('refId', () => {
     expect(refId('c')).toBe('c');
     expect(refId({ id: 3 })).toBeUndefined();
     expect(refId(null)).toBeUndefined();
+  });
+});
+
+describe('manifestLinks', () => {
+  it('returns object entries as an array, from a single value or a list', () => {
+    expect(manifestLinks({ homepage: { id: 'a' } }, 'homepage')).toEqual([{ id: 'a' }]);
+    expect(manifestLinks({ related: [{ '@id': 'r' }, 'str', null] }, 'related')).toEqual([{ '@id': 'r' }]);
+  });
+  it('is empty for a missing property or a non-object manifest', () => {
+    expect(manifestLinks({}, 'seeAlso')).toEqual([]);
+    expect(manifestLinks(null, 'rendering')).toEqual([]);
   });
 });

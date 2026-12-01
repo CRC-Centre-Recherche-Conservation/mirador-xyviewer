@@ -809,3 +809,12 @@ export function manifestCanvases(manifestJson: unknown): CanvasInfo[] {
   canvasCache.set(manifestJson, out);
   return out;
 }
+
+/** Manifest properties holding link entries (`related` is Presentation 2). */
+export type ManifestLinkProperty = 'homepage' | 'related' | 'rendering' | 'seeAlso';
+
+/** Link entries of a manifest property, as objects in an array, whatever the IIIF version. */
+export function manifestLinks(manifestJson: unknown, property: ManifestLinkProperty): Array<Record<string, unknown>> {
+  if (!isObject(manifestJson)) return [];
+  return toArray(manifestJson[property]).filter(isObject);
+}
