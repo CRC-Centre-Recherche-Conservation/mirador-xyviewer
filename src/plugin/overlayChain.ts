@@ -3,7 +3,7 @@
  * `annotations` prop (metadata filter, point markers).
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { filtersStore } from '../state/filtersStore';
 
 /** Hidden ids of a canvas, or undefined when no filter is active for it. */
@@ -51,4 +51,43 @@ export function storeLookup(windowId: string): HiddenLookup {
     filtersStore.hasFiltersInitialized(windowId, canvasId)
       ? filtersStore.getHiddenAnnotationIds(windowId, canvasId)
       : undefined;
+}
+
+/**
+ * Copies Mirador's annotation lists keeping the resources `keep` accepts. A changed list is a
+ * prototype-linked copy (Mirador's list methods keep working), lists are never mutated, and
+ * the input array itself is returned when nothing is dropped. `keep` runs once per resource.
+ */
+export function filterLists<T extends OverlayAnnotationList>(
+  lists: T[],
+  keep: (res: OverlayResource) => boolean,
+): T[] {
+  if (!Array.isArray(lists)) return lists;
+  let changed = false;
+  const out = lists.map((list) => {
+    const resources = list?.resources;
+    if (!Array.isArray(resources)) return list;
+    const kept = resources.filter(keep);
+    if (kept.length === resources.length) return list;
+    changed = true;
+    return Object.create(list, { resources: { value: kept, enumerable: true } }) as T;
+  });
+  return changed ? out : lists;
+}
+
+/** Counter that changes whenever what the metadata filter hides may have changed for the window. */
+export function useFilterRevision(windowId: string): number {
+  const [version, setVersion] = useState(0);
+  useEffect(
+    () =>
+      filtersStore.subscribe((event) => {
+        // Only events that can change what is hidden; UI-only ones (toggle-group) would churn the overlay.
+        if (event.windowId === windowId
+          && (event.type === 'update-hidden' || event.type === 'init' || event.type === 'clear')) {
+          setVersion((v) => v + 1);
+        }
+      }),
+    [windowId],
+  );
+  return version;
 }

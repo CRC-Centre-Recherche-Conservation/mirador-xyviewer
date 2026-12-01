@@ -7,15 +7,14 @@
  * Host options: `config.scientificAnnotations.pointMarkers` (see resolvePointMarkerConfig).
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { connect } from 'react-redux';
 import type { MiradorPlugin, MiradorState } from '../types/mirador';
 import type { IIIFAnnotation } from '../types/iiif';
-import { filtersStore } from '../state/filtersStore';
 import { annotationTitle } from '../utils/annotationTitle';
 import { resolvePreferredLanguages } from '../utils/localization';
 import { containPlugin } from './containPlugin';
-import { storeLookup, withAnnotations, type OverlayAnnotationList } from './overlayChain';
+import { storeLookup, useFilterRevision, withAnnotations, type OverlayAnnotationList } from './overlayChain';
 import type { OSDViewerLike } from './viewerPlacement';
 import { PointMarkersOverlay, type MarkerColors } from './PointMarkersOverlay';
 import { DEFAULT_PLUGIN_CONFIG } from './defaultConfig';
@@ -75,21 +74,9 @@ export const PointMarkersPluginComponent: React.FC<PluginWrapperProps> = ({
     drawAnnotations,
     palette,
   } = targetProps;
-  const [version, setVersion] = useState(0);
+  const version = useFilterRevision(windowId);
   const config = useMemo(() => resolvePointMarkerConfig(pointMarkersConfig), [pointMarkersConfig]);
   const split = useMemo(() => splitPointResources(annotations ?? []), [annotations]);
-
-  // The metadata filter hides markers too: follow it like the filter plugin does.
-  useEffect(
-    () =>
-      filtersStore.subscribe((event) => {
-        if (event.windowId === windowId
-          && (event.type === 'update-hidden' || event.type === 'init' || event.type === 'clear')) {
-          setVersion((v) => v + 1);
-        }
-      }),
-    [windowId],
-  );
 
   const canvasIds = canvasWorld?.canvases?.map((c) => c.id).filter((id): id is string => typeof id === 'string');
   const canvasKey = canvasIds?.join('\n') ?? '';
@@ -105,7 +92,7 @@ export const PointMarkersPluginComponent: React.FC<PluginWrapperProps> = ({
         drawAnnotations: drawAnnotations !== false,
         maxMarkers: config.maxMarkers,
       }),
-    // `version` forces a recompute when the filter changes.
+    // `version` forces a recompute when the filter changes (it also hides markers).
     [split, canvasKey, windowId, hoveredAnnotationIds, selectedAnnotationId, highlightAllAnnotations, drawAnnotations, config, version],
   );
 
