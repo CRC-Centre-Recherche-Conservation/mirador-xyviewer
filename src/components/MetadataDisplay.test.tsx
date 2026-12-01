@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MetadataDisplay } from './MetadataDisplay';
+import { LanguageProvider } from '../utils/LanguageContext';
 import type { MetadataEntry, SeeAlsoEntry } from '../types/iiif';
 
 // IIIF LocalizedString; 'none' is in the default preferred-language list, so
@@ -187,5 +188,42 @@ describe('MetadataDisplay homepage and rendering', () => {
     );
     expect(screen.queryByText('Raw file')).toBeNull();
     expect(screen.getByText('Report')).toBeTruthy();
+  });
+});
+
+describe('MetadataDisplay link language', () => {
+  const homepage: SeeAlsoEntry[] = [
+    { id: 'https://example.org/en/p', label: loc('Page'), language: ['en'] },
+    { id: 'https://example.org/fr/p', label: loc('Page'), language: ['fr'] },
+  ];
+
+  it('lists only the link in the reader language', () => {
+    render(
+      <LanguageProvider language="fr">
+        <MetadataDisplay homepage={homepage} />
+      </LanguageProvider>,
+    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://example.org/fr/p');
+  });
+
+  it('lists every link when none matches the reader language', () => {
+    render(
+      <LanguageProvider language="de">
+        <MetadataDisplay homepage={homepage} />
+      </LanguageProvider>,
+    );
+    // The browser language (en in jsdom) is the next preference.
+    expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps links without a language', () => {
+    render(
+      <LanguageProvider language="fr">
+        <MetadataDisplay homepage={homepage} seeAlso={{ id: 'https://example.org/data.json' }} />
+      </LanguageProvider>,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 });

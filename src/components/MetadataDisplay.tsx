@@ -10,6 +10,7 @@ import type { MetadataEntry, LocalizedString, SeeAlsoEntry } from '../types/iiif
 import { getLocalizedString, getLocalizedStrings } from '../utils/localization';
 import { useLanguagePreferences } from '../utils/LanguageContext';
 import { isValidUrl, looksLikeMarkup } from '../utils/security';
+import { filterLinksByLanguage } from '../utils/linkLanguage';
 import { parseValueWithUrl } from '../state/filtersStore';
 
 export interface MetadataDisplayProps {
@@ -50,12 +51,16 @@ function entryUrl(item: SeeAlsoEntry): string {
 /** homepage, rendering, seeAlso merged in that order: valid URLs only, first occurrence of a URL wins, hidden ids dropped. */
 function collectLinks(
   lists: Array<SeeAlsoEntry | SeeAlsoEntry[] | undefined>,
-  hidden?: ReadonlySet<string>
+  hidden?: ReadonlySet<string>,
+  prefs?: string[]
 ): Array<{ item: SeeAlsoEntry; url: string }> {
   const seen = new Set<string>();
   const out: Array<{ item: SeeAlsoEntry; url: string }> = [];
   for (const list of lists) {
-    for (const item of list ? (Array.isArray(list) ? list : [list]) : []) {
+    const entries = list ? (Array.isArray(list) ? list : [list]) : [];
+    // IIIF §3.3.1: entries may declare `language`; keep those written for the reader.
+    const localized = prefs ? filterLinksByLanguage(entries.filter((e) => e && typeof e === 'object'), prefs) : entries;
+    for (const item of localized) {
       if (!item || typeof item !== 'object') continue;
       const url = entryUrl(item);
       if (!url || !isValidUrl(url)) {
@@ -106,7 +111,7 @@ export const MetadataDisplay: React.FC<MetadataDisplayProps> = ({
   const prefs = useLanguagePreferences();
   const labelText = getLocalizedString(label, prefs);
 
-  const links = collectLinks([homepage, rendering, seeAlso], hiddenSeeAlsoIds);
+  const links = collectLinks([homepage, rendering, seeAlso], hiddenSeeAlsoIds, prefs);
 
   if (!labelText && (!metadata || metadata.length === 0) && !annotationId && links.length === 0) {
     return null;

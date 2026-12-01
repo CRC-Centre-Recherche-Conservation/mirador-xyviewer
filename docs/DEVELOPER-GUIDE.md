@@ -167,6 +167,14 @@ export const imageComparisonPlugin = {
 };
 ```
 
+### Localized Links Plugin
+
+Location: `src/plugin/LocalizedLinksPlugin.tsx` (wrap of `ManifestRelatedLinks`, opt-in).
+
+Mirador's `getManifestHomepage`, `getManifestRelated`, `getManifestRenderings` and `getManifestSeeAlso` drop `language`, so a manifest that offers one page per language shows duplicates. `mapStateToProps` reads the raw manifest JSON, finds the `homepage` / `related` / `rendering` / `seeAlso` entries to hide with `filterLinksByLanguage` (`src/utils/linkLanguage.ts`) and the component filters Mirador's arrays by `value` (the resource id). The result is cached per manifest JSON and language so the mapping returns a stable object.
+
+Language: the companion window `locale` (Mirador's language picker), else `config.language`, then `config.fallbackLanguages` when set. Rule: entries without `language` are kept; tagged ones are kept when they match the first preferred language that any of them matches (exact tag or parent/child subtag, case-insensitive); if none matches, all are kept. `MetadataDisplay` applies the same helper to an annotation's `homepage` / `rendering` / `seeAlso` with the reader's `useLanguagePreferences()` list. The normalizer keeps `language` on those entries (v2 `related` included).
+
 ## Components
 
 ### AnnotationBodyRenderer
@@ -319,6 +327,8 @@ declares a service the handler accepts. Pages Mirador stored as errors have no `
 ### Dataset Fetcher
 
 Secure HTTP fetching with validation.
+
+Failures are classified into a `DatasetErrorReason` (`not-found`, `server`, `network`, `timeout`, `rate-limited`, `unsupported-format`, `too-large`, `invalid-url`, `unknown`). The result's `error` is a short friendly message (no status code or URL) and `errorReason` carries the category; `DatasetBody` shows Retry only for transient reasons. The technical detail goes to one `console.warn` prefixed `[XYViewer]` (`logFailure` in `src/utils/userFacingError.ts`: reason, status, error name and message, URL without query or fragment; never headers, tokens or bodies). Aborts are silent. Auth failures keep their own `authRequired` path.
 
 ```typescript
 // src/services/datasetFetcher.ts

@@ -846,3 +846,20 @@ describe('normalizeAnnotationPages', () => {
     expect(page.label).toBeUndefined();
   });
 });
+
+describe('normalizer keeps link language', () => {
+  it('keeps `language` on v2 related (as homepage)', () => {
+    const [a] = normalizeAnnotationList({
+      '@type': 'sc:AnnotationList',
+      resources: [{ '@type': 'oa:Annotation', '@id': 'a', on: 'c', resource: { '@type': 'cnt:ContentAsText', chars: 'x' }, related: [{ '@id': 'https://x.org/fr', language: 'fr' }] }],
+    });
+    expect((a.homepage as Array<{ language?: string }>)[0].language).toBe('fr');
+  });
+  it('keeps `language` on v3 homepage entries', () => {
+    const [a] = normalizeAnnotationList({
+      type: 'AnnotationPage',
+      items: [{ id: 'a', type: 'Annotation', target: 'c', body: { type: 'TextualBody', value: 'x' }, homepage: [{ id: 'https://x.org/fr', type: 'Text', language: ['fr'] }] }],
+    });
+    expect((a.homepage as Array<{ language?: string[] }>)[0].language).toEqual(['fr']);
+  });
+});

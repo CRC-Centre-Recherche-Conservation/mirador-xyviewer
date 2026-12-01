@@ -7,7 +7,7 @@
 
 import Mirador from 'mirador';
 import { miradorImageToolsPlugin } from 'mirador-image-tools';
-import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, annotationPostprocessor } from '../src';
+import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, localizedLinksPlugin, annotationPostprocessor } from '../src';
 import { setupDemoAuth, rewriteBackendUrls } from './demo-auth';
 import { contentStateFromLocation, createContentStateOpener, openContentState, setupContentStateInputs } from './contentStateInputs';
 import { openLocalFilePlugins } from './openLocalFilePlugin';
@@ -218,8 +218,8 @@ function initMirador() {
         postprocessors: [injectAvranchesAnnotations, rewriteBackendUrls, annotationPostprocessor],
       },
     },
-    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus)
-    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, ...metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, ...openLocalFilePlugins]
+    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus + localized links)
+    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, ...metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, localizedLinksPlugin, ...openLocalFilePlugins]
   );
 
   // Demo-only: the full carto-chimie auth story on REAL data — one Sign-in unlocks the
