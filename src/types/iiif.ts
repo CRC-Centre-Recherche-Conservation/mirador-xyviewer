@@ -305,6 +305,18 @@ export function isIndependentsBody(body: AnnotationBody): body is IndependentsBo
   return body.type === 'Independents' && Array.isArray((body as IndependentsBody).items);
 }
 
+/** Deepest nesting walked in Choice / Composite / List / Independents bodies. */
+export const MAX_BODY_DEPTH = 4;
+
+/** A multiplicity body holding `items` (Choice, Composite, List or Independents). */
+export function isItemsBody(
+  body: AnnotationBody
+): body is ChoiceBody | CompositeBody | ListBody | IndependentsBody {
+  return (
+    isChoiceBody(body) || isCompositeBody(body) || isListBody(body) || isIndependentsBody(body)
+  );
+}
+
 /** Purposes of a body, keeping only strings (producer data is untrusted). */
 export function stringPurposes(body: { purpose?: unknown }): string[] {
   return [body.purpose ?? []].flat().filter((p): p is string => typeof p === 'string' && p !== '');

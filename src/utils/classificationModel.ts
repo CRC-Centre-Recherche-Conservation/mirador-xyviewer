@@ -16,8 +16,8 @@ import type {
 import {
   isChoiceBody,
   isCompositeBody,
-  isIndependentsBody,
-  isListBody,
+  isItemsBody,
+  MAX_BODY_DEPTH,
   isSpecificResourceBody,
   isTextualBody,
   srLabel,
@@ -110,7 +110,6 @@ function slotOf(body: { purpose?: unknown }): Slot {
   return SLOTS.find((s) => purposes.includes(s)) ?? 'other';
 }
 
-const MAX_DEPTH = 4;
 const TITLE_FROM_TEXT = 80;
 
 interface Leaf {
@@ -150,16 +149,16 @@ export function buildClassificationView(
     const list = selectLanguageVariants(bodies.filter((b) => b && typeof b === 'object'), prefs);
     for (const body of list) {
       if (isChoiceBody(body)) {
-        const item = depth < MAX_DEPTH ? pickChoiceItem(body, prefs) : undefined;
+        const item = depth < MAX_BODY_DEPTH ? pickChoiceItem(body, prefs) : undefined;
         if (item) walk([item], depth + 1, into, group);
       } else if (isCompositeBody(body)) {
-        if (depth >= MAX_DEPTH) continue;
+        if (depth >= MAX_BODY_DEPTH) continue;
         const leaves: Leaf[] = [];
         const label = getLocalizedString(body.label, prefs);
         walk(body.items, depth + 1, leaves, label || group);
         composites.push({ label, leaves });
-      } else if (isListBody(body) || isIndependentsBody(body)) {
-        if (depth < MAX_DEPTH) walk(body.items, depth + 1, into, group);
+      } else if (isItemsBody(body)) {
+        if (depth < MAX_BODY_DEPTH) walk(body.items, depth + 1, into, group);
       } else if (isTextualBody(body)) {
         const text = body.value;
         if (typeof text !== 'string' || !text.trim()) continue;

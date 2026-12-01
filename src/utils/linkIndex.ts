@@ -7,10 +7,8 @@
 
 import type { AnnotationBody, IIIFAnnotation, LocalizedString, SpecificResourceBody } from '../types/iiif';
 import {
-  isChoiceBody,
-  isCompositeBody,
-  isIndependentsBody,
-  isListBody,
+  isItemsBody,
+  MAX_BODY_DEPTH,
   isSpecificResourceBody,
   srLabel,
   srSourceId,
@@ -56,7 +54,6 @@ export const baseAnnotationId = (id: string): string => id.replace(TARGET_SUFFIX
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const MAX_DEPTH = 4;
 /** Links read per annotation and rows shown per list: remote JSON is untrusted. */
 export const MAX_LINKS = 500;
 
@@ -68,7 +65,7 @@ export function collectLinkingBodies(body: unknown, depth = 0): SpecificResource
     if (!isObject(b)) continue;
     if (isSpecificResourceBody(b)) {
       if (stringPurposes(b).includes('linking')) out.push(b);
-    } else if ((isChoiceBody(b) || isCompositeBody(b) || isListBody(b) || isIndependentsBody(b)) && depth < MAX_DEPTH) {
+    } else if (isItemsBody(b) && depth < MAX_BODY_DEPTH) {
       for (const inner of collectLinkingBodies(b.items, depth + 1)) {
         if (out.length >= MAX_LINKS) break;
         out.push(inner);
