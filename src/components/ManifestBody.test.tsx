@@ -52,7 +52,7 @@ describe('ManifestBody', () => {
       render(
         <ManifestBody body={manifest('ftp://bad/manifest')} dispatch={vi.fn()} addWindow={vi.fn()} />,
       );
-      expect(screen.getByRole('alert')).toHaveTextContent(/Invalid manifest URL/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(/link to another manifest is not valid/i);
       expect(screen.queryByRole('button')).toBeNull();
     });
 

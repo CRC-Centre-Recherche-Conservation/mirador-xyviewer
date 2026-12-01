@@ -90,7 +90,7 @@ describe('DatasetBody', () => {
   it('renders an error Alert when the dataset URL itself is invalid', () => {
     vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, error: 'Invalid URL' });
     render(<DatasetBody body={{ ...body, id: 'not-a-valid-url' }} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid URL');
+    expect(screen.getByRole('alert')).toHaveTextContent('invalid address');
   });
 
   it('renders a Load button in the idle state', () => {

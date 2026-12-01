@@ -31,7 +31,7 @@ describe('fetchContentStateJson', () => {
 
   it('rejects HTTP errors and non-JSON bodies', async () => {
     await expect(fetchContentStateJson(`${HOST}/a`, { fetchImpl: vi.fn().mockResolvedValue(new Response('no', { status: 404 })) }))
-      .rejects.toThrow(/404/);
+      .rejects.toMatchObject({ message: /could not provide/, status: 404 });
     await expect(fetchContentStateJson(`${HOST}/a`, { fetchImpl: vi.fn().mockResolvedValue(jsonResponse('<html>')) }))
       .rejects.toThrow(/JSON/);
   });
@@ -152,14 +152,14 @@ describe('resolveContentState', () => {
     const failing = async () => { throw new Error('boom'); };
     const root = await resolveContentState(`${HOST}/cs`, { fetchJson: failing });
     expect(root.targets).toEqual([]);
-    expect(root.warnings[0]).toMatch(/boom/);
+    expect(root.warnings[0]).toBe('A linked content state could not be loaded.');
 
     const nested = await resolveContentState({ kind: 'json', json: { id: CANVAS_A, type: 'Canvas' } }, { fetchJson: failing });
     expect(nested.targets).toEqual([{ canvasId: CANVAS_A }]);
-    expect(nested.warnings[0]).toMatch(/boom/);
+    expect(nested.warnings[0]).toMatch(/could not be loaded/);
 
     const nonError = await resolveContentState(`${HOST}/cs`, { fetchJson: () => Promise.reject('x') });
-    expect(nonError.warnings[0]).toMatch(/request failed/);
+    expect(nonError.warnings[0]).toMatch(/could not be loaded/);
   });
 
   it('rejects dangerous or malformed input with a warning', async () => {

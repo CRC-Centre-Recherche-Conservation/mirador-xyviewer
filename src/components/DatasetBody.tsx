@@ -27,7 +27,8 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { DatasetBody as DatasetBodyType, LocalizedString } from '../types/iiif';
-import type { SpectrumData, FetchStatus, DatasetRequestOptions } from '../types/dataset';
+import type { SpectrumData, FetchStatus, DatasetRequestOptions, DatasetErrorReason } from '../types/dataset';
+import { DATASET_ERROR_MESSAGES, isRetryable } from '../services/datasetErrors';
 import { fetchDataset, fetchDatasetFile, abortFetch, validateDatasetUrl, datasetCacheKey } from '../services/datasetFetcher';
 import {
   configureDatasetAuth,
@@ -248,6 +249,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   const [status, setStatus] = useState<FetchStatus>('idle');
   const [data, setData] = useState<SpectrumData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorReason, setErrorReason] = useState<DatasetErrorReason | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -310,13 +312,15 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
   const handleFetch = useCallback(async () => {
     if (!validation.valid) {
-      setError(validation.error || 'Invalid dataset');
+      setError(DATASET_ERROR_MESSAGES['invalid-url']);
+      setErrorReason('invalid-url');
       setStatus('error');
       return;
     }
 
     setStatus('loading');
     setError(null);
+    setErrorReason(undefined);
     setAuthRequired(false);
 
     const load = () =>
@@ -346,7 +350,8 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       setExpanded(true);
       onDataLoaded?.(body.id, result.data);
     } else {
-      setError(result.error || 'Failed to load dataset');
+      setError(result.error || DATASET_ERROR_MESSAGES.unknown);
+      setErrorReason(result.errorReason);
       setAuthRequired(result.authRequired === true);
       setStatus('error');
     }
@@ -501,7 +506,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       <Box sx={{ my: 1 }}>
         <Alert severity="warning" sx={{ py: 0.5 }}>
           <Typography variant="body2">
-            {validation.error || 'Invalid dataset configuration'}
+            {DATASET_ERROR_MESSAGES['invalid-url']}
           </Typography>
         </Alert>
       </Box>
@@ -546,18 +551,22 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
             onRetry={handleRetry}
           />
         ) : (
-          // Genuinely broken (404 / network / parse): the loud error + Retry.
+          // Broken: friendly message; Retry only when a retry can help.
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Alert
-              severity="error"
+              severity={isRetryable(errorReason) ? 'error' : 'warning'}
               sx={{ py: 0, flexGrow: 1 }}
               action={
-                <IconButton size="small" onClick={handleRetry} aria-label="Retry">
-                  <RefreshIcon fontSize="small" />
-                </IconButton>
+                isRetryable(errorReason) ? (
+                  <IconButton size="small" onClick={handleRetry} aria-label="Retry">
+                    <RefreshIcon fontSize="small" />
+                  </IconButton>
+                ) : undefined
               }
             >
-              <Typography variant="body2">{error || 'Error'}</Typography>
+              <Typography variant="body2">
+                {(error || 'Error') + (errorReason === 'too-large' && rawLink ? ' Download the raw data instead.' : '')}
+              </Typography>
             </Alert>
           </Box>
         ))}
