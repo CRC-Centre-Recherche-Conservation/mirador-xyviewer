@@ -16,6 +16,7 @@ import { annotationTitle } from '../utils/annotationTitle';
 import { resolvePreferredLanguages } from '../utils/localization';
 import { containPlugin } from './containPlugin';
 import { storeLookup, withAnnotations, type OverlayAnnotationList } from './overlayChain';
+import type { OSDViewerLike } from './viewerPlacement';
 import { PointMarkersOverlay, type MarkerColors } from './PointMarkersOverlay';
 import {
   computePointMarkers,
@@ -131,6 +132,7 @@ export const PointMarkersPluginComponent: React.FC<PluginWrapperProps> = ({
       deselectAnnotation={targetProps.deselectAnnotation ?? noop}
       selectedAnnotationId={selectedAnnotationId}
       hoveredAnnotationIds={hoveredAnnotationIds}
+      viewer={targetProps.viewer as OSDViewerLike | null | undefined}
     />
   );
 

@@ -12,7 +12,7 @@
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { markerFootprint, markerKey, markerSize, type MarkerState, type PointMarker, type PointMarkerConfig } from './pointMarkers';
-import { panByPixels, useViewerPlacement } from './viewerPlacement';
+import { panByPixels, useViewerPlacement, type OSDViewerLike } from './viewerPlacement';
 
 /** Marker colours per state. */
 export type MarkerColors = Record<MarkerState, string>;
@@ -187,6 +187,8 @@ export interface PointMarkersOverlayProps {
   selectedAnnotationId?: string | null;
   /** Ids Mirador holds as hovered (a stale canvas hover is overridden while the pointer is on a marker). */
   hoveredAnnotationIds?: string[];
+  /** Mirador's `viewer` prop of the overlay, when it is given. */
+  viewer?: OSDViewerLike | null;
 }
 
 export const PointMarkersOverlay: React.FC<PointMarkersOverlayProps> = ({
@@ -200,6 +202,7 @@ export const PointMarkersOverlay: React.FC<PointMarkersOverlayProps> = ({
   deselectAnnotation,
   selectedAnnotationId,
   hoveredAnnotationIds = [],
+  viewer: viewerProp,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const wanted = markers.length > 0 && !!windowId;
@@ -228,6 +231,7 @@ export const PointMarkersOverlay: React.FC<PointMarkersOverlayProps> = ({
       }
     },
     [markers, config],
+    viewerProp,
   );
 
   if (!wanted || !viewer?.canvas || !windowId) return null;

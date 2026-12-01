@@ -84,6 +84,31 @@ describe('PointMarkersOverlay', () => {
     expect(a.style.pointerEvents).toBe('auto');
   });
 
+  it('uses the viewer prop when given, without the ref', () => {
+    const { viewer, canvas } = fakeViewer();
+    mount([marker('a')], { viewer });
+    expect(dots(canvas)).toHaveLength(1);
+  });
+
+  it('keeps looking for the viewer ref until Mirador fills it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { viewer, canvas } = fakeViewer();
+      mount([marker('a')]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(dots(canvas)).toHaveLength(0);
+      osd.refs.w = { current: viewer };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(dots(canvas)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('applies the size rule: clamped screen size, bigger hit area, never below hoverSize when active', () => {
     const { viewer, canvas } = fakeViewer();
     osd.refs.w = { current: viewer };

@@ -84,34 +84,56 @@ export interface Placement {
   pxPerCanvasPx: (canvasId: string) => number | undefined;
 }
 
+/** Animation frames spent looking for the viewer before falling back to a slower timer. */
+const LOOKUP_FRAMES = 30;
+const LOOKUP_SLOW_MS = 250;
+
+const usable = (v: OSDViewerLike | null | undefined): v is OSDViewerLike => !!(v?.canvas && v.viewport);
+
 /**
- * The window's viewer (re-read after Mirador fills its ref) and a `place` callback run now,
- * and on update-viewport / flip / rotate, while `wanted`. `place` is re-run when `deps` change.
+ * The window's viewer and a `place` callback run now, and on update-viewport / flip / rotate,
+ * while `wanted`. `place` is re-run when `deps` change. Mirador's `viewer` prop is preferred;
+ * without it the viewer ref is polled until Mirador fills it.
  */
 export function useViewerPlacement(
   windowId: string | undefined,
   wanted: boolean,
   place: (placement: Placement) => void,
   deps: readonly unknown[],
+  viewerProp?: OSDViewerLike | null,
 ): OSDViewerLike | undefined {
   const store = useContext(ReactReduxContext)?.store;
-  const [viewer, setViewer] = useState<OSDViewerLike | undefined>(() => (windowId ? viewerOf(windowId) : undefined));
+  const [found, setFound] = useState<OSDViewerLike | undefined>(() => (windowId ? viewerOf(windowId) : undefined));
   const placeRef = useRef(place);
   placeRef.current = place;
   const active = wanted && !!windowId;
+  const fromProp = usable(viewerProp) ? viewerProp : undefined;
 
-  // Mirador fills the viewer ref after render: re-read it (also when the viewer was replaced).
   useEffect(() => {
-    if (!active || !windowId) return undefined;
-    const current = viewerOf(windowId);
-    if (current !== viewer) {
-      setViewer(current);
-      return undefined;
-    }
-    if (viewer) return undefined;
-    const id = requestAnimationFrame(() => setViewer(viewerOf(windowId)));
-    return () => cancelAnimationFrame(id);
-  }, [active, windowId, viewer]);
+    if (!active || !windowId || fromProp) return undefined;
+    let frame = 0;
+    let raf = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const look = () => {
+      if (stopped) return;
+      const current = viewerOf(windowId);
+      if (current) {
+        setFound(current);
+        return;
+      }
+      if (frame++ < LOOKUP_FRAMES) raf = requestAnimationFrame(look);
+      else timer = setTimeout(look, LOOKUP_SLOW_MS);
+    };
+    look();
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [active, windowId, fromProp]);
+
+  const viewer = fromProp ?? found;
 
   // Layout effect: the first placement lands before paint (no flash at the origin).
   useLayoutEffect(() => {
