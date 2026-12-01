@@ -32,11 +32,14 @@ This guide explains the plugin architecture and how to extend mirador-xyviewer.
 │  - Wraps CanvasAnnotations component                        │
 │  - Connects to Redux store                                  │
 │  - Filters scientific annotations                           │
+│  - Renders each annotation as an AnnotationCard             │
 └─────────────────────────────────────────────────────────────┘
                           │
                           ▼
 ┌─────────────────────────────────────────────────────────────┐
 │              COMPONENT LAYER                                 │
+│  AnnotationCard (default item, or scientific card)          │
+│  ClassificationCard (classifying annotations)               │
 │  AnnotationBodyRenderer (router)                            │
 │  ├─ ManifestBody      → Opens linked manifests              │
 │  ├─ DatasetBody       → Loads/displays spectra              │
@@ -153,6 +156,8 @@ export const scientificAnnotationPlugin = {
   }
 };
 ```
+
+The plugin owns the state (filters, selection, hover, link navigation, page sections) and the contexts (`LinkContext`, `TermActionsContext`, `LanguageProvider`). Each row is rendered by `AnnotationCard` (`src/components/AnnotationCard.tsx`, internal, not exported from the package): Mirador's `MenuItem` for a plain annotation, or a scientific card (`ClassificationCard`, or metadata plus `AnnotationBodyRenderer`). The card gets everything through props and reports selection, hover and its element through callbacks.
 
 ### Image Comparison Plugin
 

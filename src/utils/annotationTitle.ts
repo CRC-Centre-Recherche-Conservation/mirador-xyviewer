@@ -5,13 +5,15 @@ import { buildClassificationView, classificationKind } from './classificationMod
 import { getLocalizedString } from './localization';
 import { idTail } from './linkIndex';
 
-export function annotationTitle(resource: IIIFAnnotation | undefined, prefs: string[]): string {
+/** Label of an annotation, else (classification) its terms; empty when neither exists (no id tail). */
+export function annotationHeading(resource: IIIFAnnotation | undefined, prefs: string[]): string {
   if (!resource) return '';
   const label = getLocalizedString(resource.label, prefs);
   if (label) return label;
-  if (classificationKind(resource.motivation)) {
-    const title = buildClassificationView(resource, prefs).title;
-    if (title) return title;
-  }
-  return resource.id ? idTail(resource.id) : '';
+  return classificationKind(resource.motivation) ? buildClassificationView(resource, prefs).title : '';
+}
+
+export function annotationTitle(resource: IIIFAnnotation | undefined, prefs: string[]): string {
+  if (!resource) return '';
+  return annotationHeading(resource, prefs) || (resource.id ? idTail(resource.id) : '');
 }

@@ -1,75 +1,44 @@
 /**
  * ConnectedScientificAnnotationPlugin
- * Redux-connected version of the scientific annotation plugin
- *
- * This plugin properly integrates with Mirador's Redux store to:
- * - Dispatch addWindow actions for Manifest bodies
- * - Access annotation state
- * - Handle selection/hover states
- * - Apply metadata filters
+ * Wraps Mirador's CanvasAnnotations: reads the annotations of the canvas from the Redux store,
+ * applies the metadata filter, groups them by AnnotationPage and renders each as an
+ * AnnotationCard, owning selection, hover, link navigation and the Back stack.
  */
 
 import React, { useCallback, useContext, useMemo, useRef, useEffect, useState, useSyncExternalStore } from 'react';
 import { connect, ReactReduxContext } from 'react-redux';
-import { addWindow as miradorAddWindow, SanitizedHtml } from 'mirador';
-import { Box, Button, Typography, MenuList, MenuItem, ListItemText, Chip, Snackbar } from '@mui/material';
+import { addWindow as miradorAddWindow } from 'mirador';
+import { Box, Button, MenuList, Snackbar } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { AnnotationBodyRenderer } from '../components/AnnotationBodyRenderer';
-import { bodyResourceIds } from '../utils/xyReading';
 import { getLocalizedString, resolvePreferredLanguages } from '../utils/localization';
-import { MetadataDisplay } from '../components/MetadataDisplay';
 import { LanguageProvider } from '../utils/LanguageContext';
-import { ErrorBoundary, ErrorNotice } from '../components/ErrorBoundary';
-import { ClassificationCard } from '../components/ClassificationCard';
-import { AnnotationCardMenu } from '../components/AnnotationCardMenu';
-import { classificationKind, buildClassificationView } from '../utils/classificationModel';
-import { resolveLabels, sanitizeLabels } from '../utils/annotationLabels';
+import { classificationKind } from '../utils/classificationModel';
+import type { Term } from '../utils/classificationModel';
+import { fillTemplate, resolveLabels, sanitizeLabels } from '../utils/annotationLabels';
 import { AnnotationSignIn } from '../components/AnnotationSignIn';
 import { getAnnotationAuth } from '../services/annotationAuth';
 import type { AnnotationPageRef } from '../services/annotationAuth';
 import { filtersStore, facetGroupKey } from '../state/filtersStore';
 import { TermActionsContext, type TermActionsValue, type TermFacetRef } from '../components/TermActionsContext';
-import type { Term } from '../utils/classificationModel';
 import { linkNavigationStore } from '../state/linkNavigationStore';
 import { DEFAULT_PLUGIN_CONFIG } from './defaultConfig';
-import { CitedBy } from '../components/CitedBy';
 import { LinkContext } from '../components/LinkContext';
 import { EMPTY_LINK_INDEX, baseAnnotationId, getLinkIndex, type LinkIndex } from '../utils/linkIndex';
-import { fillTemplate } from '../utils/annotationLabels';
 import { cancelPendingNavigation, useLinkController } from './useLinkController';
 import { normalizeAnnotationResources, normalizeAnnotationPages } from '../utils/annotationNormalizer';
 import type { AnnotationPageGroup } from '../utils/annotationNormalizer';
+import { AnnotationCard } from '../components/AnnotationCard';
 import { AnnotationPageSection } from '../components/AnnotationPageSection';
 import type {
   AnnotationBody,
   IIIFAnnotation,
 } from '../types/iiif';
-import {
-  isSpecificResourceBody,
-  isChoiceBody,
-  isCompositeBody,
-  isListBody,
-  isIndependentsBody,
-} from '../types/iiif';
+import { isSpecificResourceBody, isItemsBody } from '../types/iiif';
 import type { SpectrumData } from '../types/dataset';
 import type { MiradorState, MiradorPlugin, AnnotationBodyLabels } from '../types/mirador';
 import type { Dispatch, AnyAction } from 'redux';
 import { containPlugin } from './containPlugin';
 import { asPropertyGroupOf } from '../utils/termFacets';
-
-/** Evaluates its render function in its own render so an enclosing boundary catches parent-built expressions. */
-const InsideBoundary: React.FC<{ children: () => React.ReactNode }> = ({ children }) => <>{children()}</>;
-
-/** Metadata block; links to a resource the bodies already present (a body's file or its raw source) are not repeated. */
-const AnnotationMetadata: React.FC<
-  Omit<React.ComponentProps<typeof MetadataDisplay>, 'hiddenSeeAlsoIds' | 'compact'> & { body?: unknown }
-> = ({ body, ...rest }) => {
-  const hidden = React.useMemo(() => bodyResourceIds(body), [body]);
-  return <MetadataDisplay {...rest} hiddenSeeAlsoIds={hidden} compact />;
-};
-
-/** Banner shown on an annotation surfaced only because it is selected while filtered out. */
-const FILTER_HIDDEN_BADGE = 'Shown because selected — hidden by the metadata filter';
 
 /**
  * Check if body is a scientific type (Manifest or Dataset)
@@ -89,22 +58,13 @@ export function hasScientificBody(body: unknown): boolean {
   return bodies.some(b => isScientificBodyType((b as AnnotationBody | null)?.type));
 }
 
-/** Web Annotation body types rendered by the plugin (chips, evidence links, Choice). */
-export function isWebAnnotationBody(body: AnnotationBody | null | undefined): boolean {
-  return !!body && typeof body === 'object' && (
-    isSpecificResourceBody(body) ||
-    isChoiceBody(body) ||
-    isCompositeBody(body) ||
-    isListBody(body) ||
-    isIndependentsBody(body)
-  );
+/** Web Annotation body types rendered by the plugin (chips, evidence links, Choice and other item containers). */
+function isWebAnnotationBody(body: AnnotationBody | null | undefined): boolean {
+  return !!body && typeof body === 'object' && (isSpecificResourceBody(body) || isItemsBody(body));
 }
 
-/**
- * Check if annotation has a SpecificResource or Choice body
- * @internal Exposed for tests; not part of the public API.
- */
-export function hasWebAnnotationBody(body: unknown): boolean {
+/** Check if annotation has a SpecificResource or an item container (Choice, ...) body. */
+function hasWebAnnotationBody(body: unknown): boolean {
   if (!body) return false;
   const bodies = Array.isArray(body) ? body : [body];
   return bodies.some(b => isWebAnnotationBody(b as AnnotationBody | null));
@@ -275,6 +235,11 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
     }
     return unsubscribe;
   }, [windowId, canvasId]);
+
+  const registerCardRef = useCallback((id: string, el: HTMLLIElement | null) => {
+    if (el) annotationRefs.current.set(id, el);
+    else annotationRefs.current.delete(id);
+  }, []);
 
   // Scroll to selected annotation when selection changes (e.g., from clicking SVG on canvas)
   useEffect(() => {
@@ -451,7 +416,6 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
     }
   }
 
-  const labelText = resolveLabels(labels);
   const backOrigin = nav.stack[nav.stack.length - 1];
 
   // If no scientific annotations and no hidden annotations, render original component
@@ -460,7 +424,7 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
       open={!!nav.failed}
       autoHideDuration={5000}
       onClose={() => linkNavigationStore.dismissFailure(windowId)}
-      message={labelText.linkNavigationFailed}
+      message={textLabels.linkNavigationFailed}
     />
   );
   if (customRenderingIds.size === 0 && hiddenAnnotationIds.size === 0) {
@@ -474,24 +438,7 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
   }
 
   const renderCard = (annotation: (typeof visibleAnnotations)[number]): React.ReactNode => {
-    const resource = annotationResources[annotation.id];
-    const isScientific = customRenderingIds.has(annotation.id);
-    const isSelected = selectedAnnotationId === annotation.id;
-    const isHovered = hoveredAnnotationIds.includes(annotation.id);
     const becauseIds = shownBecause?.get(annotation.id);
-    const becauseNote = becauseIds?.length ? (
-      <Typography variant="caption" role="note" sx={{ display: 'block', mb: 0.5, color: 'text.secondary' }}>
-        {fillTemplate(textLabels.shownBecauseLinked, {
-          title: [...new Set(becauseIds.map((id) => linkContext.titleOf(id)))].join(', '),
-        })}
-      </Typography>
-    ) : null;
-    const showFilterBadge = shownOnlyBecauseSelected(
-      annotation.id,
-      hiddenAnnotationIds,
-      selectedAnnotationId,
-    );
-
     const backLink =
       backOrigin && nav.current && baseAnnotationId(nav.current.annotationId) === baseAnnotationId(annotation.id) ? (
         <Button
@@ -504,246 +451,46 @@ const ScientificAnnotationPluginComponent: React.FC<PluginWrapperProps> = ({
           sx={{ textTransform: 'none', mb: 0.5, maxWidth: '100%', justifyContent: 'flex-start' }}
         >
           <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {fillTemplate(labelText.backTo, { title: linkContext.titleOf(backOrigin.annotationId) })}
+            {fillTemplate(textLabels.backTo, { title: linkContext.titleOf(backOrigin.annotationId) })}
           </Box>
         </Button>
       ) : null;
-    const citedBy = <CitedBy annotationId={annotation.id} labels={labels} />;
-
-    if (!isScientific) {
-      // Render default annotation
-      return (
-        <MenuItem
-          key={annotation.id}
-          component="li"
-          ref={(el: HTMLLIElement | null) => {
-            if (el) annotationRefs.current.set(annotation.id, el);
-            else annotationRefs.current.delete(annotation.id);
-          }}
-          onClick={() => handleAnnotationClick(annotation.id)}
-          onMouseEnter={() => handleAnnotationHover(annotation.id)}
-          onMouseLeave={() => handleAnnotationHover(null)}
-          selected={isSelected}
-          sx={{
-            bgcolor: isHovered && !isSelected ? 'action.hover' : undefined,
-            // Keep a scrolled-to card clear of the sticky section header.
-            scrollMarginTop: sections ? 36 : undefined,
-          }}
-        >
-          {showFilterBadge && (
-            <Typography
-              variant="caption"
-              role="note"
-              sx={{ display: 'block', mb: 0.5, color: 'warning.main' }}
-            >
-              {FILTER_HIDDEN_BADGE}
-            </Typography>
-          )}
-          {becauseNote}
-          {backLink}
-          <ErrorBoundary resetKey={resource} label="annotation" fallback={<ErrorNotice />}>
-            <InsideBoundary>
-              {() => (
-                <ListItemText
-                  primary={
-                    <SanitizedHtml ruleSet={ruleSet} htmlString={annotation.content ?? ''} />
-                  }
-                  secondary={annotation.tags?.map((tag) => (
-                    <Chip component="span" size="small" variant="outlined" label={tag} key={tag} />
-                  ))}
-                  slotProps={{ primary: { variant: 'body2' } }}
-                />
-              )}
-            </InsideBoundary>
-          </ErrorBoundary>
-          {citedBy}
-        </MenuItem>
-      );
-    }
-
-    // Render scientific annotation
-    const body = resource?.body as AnnotationBody | AnnotationBody[] | undefined;
-    const label = resource?.label;
-    const metadata = resource?.metadata;
-    const annotationId = resource?.id;
-    const seeAlso = resource?.seeAlso;
-    const homepage = resource?.homepage;
-    const rendering = resource?.rendering;
 
     return (
-      <Box
+      <AnnotationCard
         key={annotation.id}
-        component="li"
-        ref={(el: HTMLLIElement | null) => {
-          if (el) annotationRefs.current.set(annotation.id, el);
-          else annotationRefs.current.delete(annotation.id);
-        }}
-        onClick={(e: React.MouseEvent<HTMLElement>) => {
-          const target = e.target as Element;
-          // Ignore portaled content (expand dialog) bubbling through the React tree.
-          if (!e.currentTarget.contains(target)) return;
-          // Buttons inside the body (Retry, Sign in, ...) must not also select the annotation.
-          const control = target.closest?.('button, a, [role="button"]');
-          if (control && e.currentTarget.contains(control)) return;
-          handleAnnotationClick(annotation.id);
-        }}
-        role="group"
-        aria-label={
-          getLocalizedString(label, prefs) ||
-          (classificationKind(resource?.motivation) && resource
-            ? buildClassificationView(resource, prefs).title
-            : '') ||
-          undefined
+        annotation={annotation}
+        resource={annotationResources[annotation.id]}
+        isScientific={customRenderingIds.has(annotation.id)}
+        selected={selectedAnnotationId === annotation.id}
+        isHovered={hoveredAnnotationIds.includes(annotation.id)}
+        showFilterBadge={shownOnlyBecauseSelected(annotation.id, hiddenAnnotationIds, selectedAnnotationId)}
+        linkedNote={
+          becauseIds?.length
+            ? fillTemplate(textLabels.shownBecauseLinked, {
+                title: [...new Set(becauseIds.map((id) => linkContext.titleOf(id)))].join(', '),
+              })
+            : undefined
         }
-        aria-expanded={classificationKind(resource?.motivation) ? isSelected : undefined}
-        aria-current={isSelected || undefined}
-        tabIndex={0}
-        onFocus={() => {
-          handleAnnotationHover(annotation.id);
-        }}
-        onBlur={(e: React.FocusEvent<HTMLElement>) => {
-          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-          handleAnnotationHover(null);
-        }}
-        // Keep MenuList roving focus / typeahead away from the body and its dialog.
-        onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
-          if (e.target !== e.currentTarget) {
-            e.stopPropagation();
-            return;
-          }
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleAnnotationClick(annotation.id);
-          }
-        }}
-        onMouseEnter={() => {
-          handleAnnotationHover(annotation.id);
-        }}
-        onMouseLeave={() => {
-          handleAnnotationHover(null);
-        }}
-        sx={{
-          position: 'relative',
-          scrollMarginTop: sections ? 36 : undefined,
-          p: 1.5,
-          cursor: 'pointer',
-          // A selected card is not greyed: focus shows as an outline only.
-          bgcolor: isHovered && !isSelected ? 'action.hover' : 'transparent',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-          borderLeft: '3px solid',
-          borderLeftColor: isSelected ? 'primary.main' : isHovered ? 'action.hover' : 'transparent',
-          '&:hover': { bgcolor: isSelected ? 'transparent' : 'action.hover' },
-          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
-        }}
-      >
-        {showFilterBadge && (
-          <Typography
-            variant="caption"
-            role="note"
-            sx={{ display: 'block', mb: 0.5, pr: 4.5, color: 'warning.main' }}
-          >
-            {FILTER_HIDDEN_BADGE}
-          </Typography>
-        )}
-        {becauseNote}
-        <ErrorBoundary resetKey={resource} label="annotation" fallback={<ErrorNotice />}>
-          <InsideBoundary>
-            {() =>
-              classificationKind(resource?.motivation) ? (
-                <ClassificationCard
-                  annotation={resource}
-                  isSelected={isSelected}
-                  labels={labels}
-                  ruleSet={ruleSet}
-                  showAnnotationId={showAnnotationId}
-                  propertyGroupOf={propertyGroupOf}
-                  windowId={windowId}
-                  selectAnnotation={selectAnnotation}
-                  canvasAnnotationIds={canvasAnnotationIds}
-                  beforeKicker={backLink}
-                  afterTitle={citedBy}
-                  renderOther={(rest) => (
-                    <AnnotationBodyRenderer
-                      body={rest}
-                      annotationLabel={label}
-                      dispatch={dispatch}
-                      addWindow={addWindow}
-                      isActive={isSelected}
-                      ruleSet={ruleSet}
-                      labels={labels}
-                    />
-                  )}
-                />
-              ) : (
-              <>
-                <Box sx={{ position: 'absolute', top: 4, right: 4 }}>
-                  <AnnotationCardMenu
-                    annotationId={annotationId}
-                    hideJson={showAnnotationId === 'inline'}
-                    labels={resolveLabels(labels)}
-                  />
-                </Box>
-                {/* Metadata (right padding keeps the title clear of the menu button) */}
-                <Box sx={{ pr: 4.5 }}>
-                  {backLink}
-                  <AnnotationMetadata
-                    label={label}
-                    metadata={metadata}
-                    annotationId={showAnnotationId === 'inline' ? annotationId : undefined}
-                    seeAlso={seeAlso}
-                    homepage={homepage}
-                    rendering={rendering}
-                    body={body}
-                    ruleSet={ruleSet}
-                  />
-                  {citedBy}
-                </Box>
-
-                {/* Body renderer */}
-                {body && (
-                  <AnnotationBodyRenderer
-                    body={body}
-                    annotationLabel={label}
-                    dispatch={dispatch}
-                    addWindow={addWindow}
-                    isActive={isSelected}
-                    onDataLoaded={handleDataLoaded}
-                    onVisibilityChange={handleVisibilityChange}
-                    ruleSet={ruleSet}
-                    annotationId={annotationId}
-                    windowId={windowId}
-                    selectAnnotation={selectAnnotation}
-                    canvasAnnotationIds={canvasAnnotationIds}
-                    labels={labels}
-                  />
-                )}
-
-                {/* Tags */}
-                {annotation.tags.length > 0 && (
-                  <Box sx={{ mt: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                    {annotation.tags.map((tag, idx) => (
-                      <Typography
-                        key={idx}
-                        variant="caption"
-                        sx={{
-                          px: 0.75,
-                          py: 0.25,
-                          bgcolor: 'action.hover',
-                          borderRadius: 1,
-                        }}
-                      >
-                        {tag}
-                      </Typography>
-                    ))}
-                  </Box>
-                )}
-              </>
-              )
-            }
-          </InsideBoundary>
-        </ErrorBoundary>
-      </Box>
+        backLink={backLink}
+        hasSections={!!sections}
+        textLabels={textLabels}
+        labels={labels}
+        ruleSet={ruleSet}
+        prefs={prefs}
+        showAnnotationId={showAnnotationId}
+        propertyGroupOf={propertyGroupOf}
+        windowId={windowId}
+        canvasAnnotationIds={canvasAnnotationIds}
+        dispatch={dispatch}
+        addWindow={addWindow}
+        selectAnnotation={selectAnnotation}
+        onDataLoaded={handleDataLoaded}
+        onVisibilityChange={handleVisibilityChange}
+        onToggleSelect={handleAnnotationClick}
+        onHover={handleAnnotationHover}
+        registerRef={registerCardRef}
+      />
     );
   };
 
