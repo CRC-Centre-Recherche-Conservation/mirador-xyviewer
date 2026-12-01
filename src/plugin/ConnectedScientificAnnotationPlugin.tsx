@@ -31,7 +31,7 @@ import { filtersStore, facetGroupKey } from '../state/filtersStore';
 import { TermActionsContext, type TermActionsValue, type TermFacetRef } from '../components/TermActionsContext';
 import type { Term } from '../utils/classificationModel';
 import { linkNavigationStore } from '../state/linkNavigationStore';
-import { DEFAULT_PLUGIN_CONFIG } from './pointMarkers';
+import { DEFAULT_PLUGIN_CONFIG } from './defaultConfig';
 import { CitedBy } from '../components/CitedBy';
 import { LinkContext } from '../components/LinkContext';
 import { EMPTY_LINK_INDEX, baseAnnotationId, getLinkIndex, type LinkIndex } from '../utils/linkIndex';

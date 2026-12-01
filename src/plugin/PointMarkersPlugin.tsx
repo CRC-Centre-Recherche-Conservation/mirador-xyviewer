@@ -18,9 +18,9 @@ import { containPlugin } from './containPlugin';
 import { storeLookup, withAnnotations, type OverlayAnnotationList } from './overlayChain';
 import type { OSDViewerLike } from './viewerPlacement';
 import { PointMarkersOverlay, type MarkerColors } from './PointMarkersOverlay';
+import { DEFAULT_PLUGIN_CONFIG } from './defaultConfig';
 import {
   computePointMarkers,
-  DEFAULT_PLUGIN_CONFIG,
   resolvePointMarkerConfig,
   splitPointResources,
   type PointMarker,

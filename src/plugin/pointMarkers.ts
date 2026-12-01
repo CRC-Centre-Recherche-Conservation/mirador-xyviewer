@@ -205,11 +205,3 @@ export function markerSize(
   const size = Math.min(cfg.maxSize, Math.max(cfg.minSize, own));
   return state === 'default' ? size : Math.max(size, cfg.hoverSize);
 }
-
-/**
- * Plugin `config` Mirador merges under the host's: every annotation is drawn from the start
- * (metadata filters are what hide them); a host value wins.
- */
-export const DEFAULT_PLUGIN_CONFIG = {
-  window: { highlightAllAnnotations: true, forceDrawAnnotations: true },
-};
