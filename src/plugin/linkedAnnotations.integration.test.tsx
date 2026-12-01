@@ -80,16 +80,17 @@ interface TestState {
   annotations: Record<string, Record<string, { json: unknown }>>;
 }
 
-function setup(opts: { hovered?: string[]; analysesOn?: string; config?: Record<string, unknown>; ignoreSetCanvas?: boolean; lateLoad?: boolean } = {}) {
-  const { hovered = [], analysesOn = CANVAS, config = {}, ignoreSetCanvas = false, lateLoad = false } = opts;
+function setup(opts: { hovered?: string[]; analysesOn?: string; config?: Record<string, unknown>; ignoreSetCanvas?: boolean; lateLoad?: boolean; listedTargeting?: string } = {}) {
+  const { listedTargeting, hovered = [], analysesOn = CANVAS, config = {}, ignoreSetCanvas = false, lateLoad = false } = opts;
   let withheld: TestState['annotations'][string] | undefined;
   const actions: Array<{ type: string; [k: string]: unknown }> = [];
   const initial: TestState = {
     config: { language: 'en', ...config },
     windows: { w1: { id: 'w1', manifestId: MANIFEST, canvasId: CANVAS } },
     manifests: { [MANIFEST]: { id: MANIFEST, json: manifest } },
-    annotations:
-      analysesOn === CANVAS
+    annotations: listedTargeting
+      ? { [CANVAS]: { chars: { json: characterizations }, analyses: { json: analysesTargeting(listedTargeting) } } }
+      : analysesOn === CANVAS
         ? { [CANVAS]: { chars: { json: characterizations }, analyses: { json: analyses } } }
         : { [CANVAS]: { chars: { json: characterizations } }, [analysesOn]: { analyses: { json: analysesTargeting(analysesOn) } } },
   };
@@ -253,6 +254,15 @@ describe('linked rows', () => {
     expect(linkNavigationStore.get('w1').reached).toBe(true);
     fireEvent.click(card(/^PAR416/.test(uncited.id) ? uncited.id : (uncited.label as { en: string[] }).en[0]));
     expect(linkNavigationStore.get('w1').stack).toEqual([]);
+  });
+
+  it('selects in place a linked annotation listed in the panel even when its own target is another canvas', () => {
+    const { actions } = setup({ listedTargeting: OTHER });
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getAllByRole('button', { name: /Select linked annotation/ })[0]);
+    expect(actions.some((a) => a.type === 'test/SET_CANVAS')).toBe(false);
+    expect(selected(actions).at(-1)).toBe(firstAnalysis.id);
+    expect(linkNavigationStore.get('w1').failed).toBeFalsy();
   });
 
   it('selecting something else drops the way back', () => {

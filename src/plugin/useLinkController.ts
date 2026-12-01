@@ -141,6 +141,14 @@ export function useLinkController(params: LinkControllerParams): {
     const { windowId } = p;
     cancelPendingNavigation(windowId);
     const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : p.canvasId ? [p.canvasId] : [];
+    // Listed in this panel (a page may list an annotation whose own target is another canvas): no canvas change.
+    const listed = p.canvasAnnotationIds.includes(to.annotationId)
+      ? to.annotationId
+      : p.canvasAnnotationIds.find((id) => baseAnnotationId(id) === baseAnnotationId(to.annotationId));
+    if (listed) {
+      select(listed, !to.canvasId || shown.includes(to.canvasId));
+      return;
+    }
     if (!to.canvasId || to.canvasId === p.canvasId || shown.includes(to.canvasId)) {
       select(to.annotationId, true);
       return;
