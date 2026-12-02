@@ -59,6 +59,8 @@ both use the `http://iiif.io/api/presentation/2/context.json` context.
 | `target`                 | `target`         | `on` (string `<canvas>#xywh=…` or `oa:SpecificResource`)     |
 | `label` / `metadata`     | LocalizedString  | plain string or `{ "@value", "@language" }` (single/array)   |
 | `seeAlso`                | `seeAlso`        | `seeAlso` (`@id` may be a URL string **or** a `{ url, url_label }` object — both preserved) |
+| `homepage`               | `homepage`       | `related` (entries converted like `seeAlso`)                 |
+| `rendering`              | `rendering`      | `rendering`                                                  |
 
 ### Body-type mapping (`resource.@type` → internal `type`)
 
@@ -75,7 +77,7 @@ Only **open text** dataset formats are plotted (`text/csv`, `text/plain`,
 `text/tab-separated-values`). Proprietary/binary payloads (e.g. `application/octet-stream`)
 are **intentionally not plotted**: such a body is still recognized as a `Dataset`, but the
 panel shows a short "format not supported for plotting" notice with a link to the resource
-itself (its `seeAlso` links render just above). This is by design — see the open-format note
+itself (its `homepage`, `rendering` and `seeAlso` links render just above). This is by design — see the open-format note
 under [Body Types](#body-types).
 
 ### Minimal v2 annotation list
@@ -167,6 +169,17 @@ External AnnotationPage file (`canvas1.json`):
 }
 ```
 
+### Page label and panel sections
+
+When a canvas references several annotation pages and every one of them has a `label`
+(a language map in v3; a string or `@value` list on a v2 `sc:AnnotationList`), the Annotations
+panel groups its cards under one collapsible header per page: the label in the reader's
+language and the number of cards listed. Sections follow the order of the pages in the manifest
+(`annotations` of the canvas). A page whose annotations are all hidden by a metadata filter
+is not shown. With a single page, or when a page with annotations has no label, the panel
+stays a flat list. Selecting an annotation (on the canvas or through a link) reopens its
+section and scrolls to its card.
+
 ## Annotation Structure
 
 ### Required Fields
@@ -185,7 +198,11 @@ External AnnotationPage file (`canvas1.json`):
 |-------|------|-------------|
 | `label` | LocalizedString | Display name |
 | `metadata` | array | Key-value metadata entries |
-| `seeAlso` | array | Related resources |
+| `seeAlso` | array | Machine-readable descriptions |
+| `homepage` | array | Web pages for people (reports, DOIs) |
+| `rendering` | array | Alternative representations (e.g. a downloadable raw file) |
+
+The card lists `homepage`, `rendering` and `seeAlso` entries together under "Linked resources", in that order. Entries without a valid `http(s)` URL are dropped, a URL repeated across lists appears once, and a file the card already offers (a rendered Dataset, Manifest or text body, or a raw file) is not repeated.
 
 ### Minimal Annotation
 
@@ -240,7 +257,9 @@ External AnnotationPage file (`canvas1.json`):
 }
 ```
 
-> **Tip:** Metadata labels are used by the [Metadata Filters](./METADATA-FILTERS.md) plugin to create filter groups. Use consistent labels across annotations for effective filtering (e.g., always use "Technique" instead of mixing "Technique" and "Analysis Type").
+**Metadata values and links.** Per IIIF Presentation 3 §4.5 (and 2.1), a metadata `value` may hold minimal HTML, and the standard way to link a term is `"value": {"en": ["<a href=\"https://example.org/concept/raman\">Raman</a>"]}`. Values with markup are sanitized by Mirador's `SanitizedHtml` (the `htmlSanitizationRuleSet`, default `iiif`: `a`, `b`, `br`, `i`, `img`, `p`, `span`; scripts, event handlers and `javascript:` URLs are removed), and links open in a new tab with `rel="noopener noreferrer"`. Where a value is used as plain text (filter facets and their labels, the linked-annotation subtitle), tags are stripped and entities decoded, so `<a href="…">Raman</a>` and `Raman` are the same facet value. Labels are plain text. The older `"Raman (https://example.org/concept/raman)"` convention is still rendered as a link for existing producers, but it is a legacy, non-standard form: prefer HTML.
+
+> **Tip:** Metadata labels are used by the [Metadata Filters](./METADATA-FILTERS.md) plugin to create filter groups. Use consistent labels across annotations for effective filtering (e.g., always use "Technique" instead of mixing "Technique" and "Analysis Type"). Give several values of one metadata as an array of strings (`"value": {"en": ["lapis lazuli", "lead white"]}`): each entry is one filter value, and a joined string is never split. The `SpecificResource` bodies with a `classifying`, `identifying`, `assessing`, `describing` or `tagging` purpose are also filter facets, keyed by their source URI.
 
 ## Body Types
 
@@ -269,6 +288,10 @@ For CSV/TSV spectral data files.
 - `text/plain` - Plain text (auto-detect delimiter)
 - `text/tab-separated-values` - Tab-separated values
 - `text/txt` - non-standard alias, normalized to `text/plain`
+
+**Optional reading hints.** A Dataset body may carry an advisory `xyReading` object (axis titles, column
+roles, CSV dialect, reversed axis, corrections, link to the raw file). It is used when valid and ignored
+otherwise; see [Reading hints](./SPECTRAL-DATA-FORMAT.md#reading-hints-the-xyreading-extension).
 
 > **Open-format policy:** only the open text formats above are fetched and plotted. A
 > Dataset body in a proprietary/binary format (e.g. `application/octet-stream`) is still
@@ -320,6 +343,130 @@ For plain text or HTML annotations.
   }
 }
 ```
+
+### 4. SpecificResource (Controlled Terms, Classifications)
+
+A `SpecificResource` body points to another resource (a thesaurus concept, a controlled-list
+item...) as defined by the W3C Web Annotation Data Model (§4.1). It works with any producer.
+The `purpose` (§3.3.5) says what the reference is for: `classifying`, `identifying`,
+`describing`, `assessing`, `tagging`... An unknown or absent purpose is rendered the same way.
+
+Bodies that are not `linking` are shown as chips, grouped by purpose in source order. The chip
+label comes from the body's `label`, else the `source`'s `label`, in the reader's language, and
+falls back to the source id. `source` may be a string or an object. The chip is a link (new tab,
+`rel="noopener noreferrer"`) only when the source id is an `http(s)` URL.
+
+```json
+{
+  "motivation": "classifying",
+  "body": [
+    {
+      "type": "SpecificResource",
+      "purpose": "classifying",
+      "source": "https://thesaurus.example.org/resource/lead-white",
+      "label": { "en": ["lead white"], "fr": ["blanc de plomb"] }
+    },
+    {
+      "type": "SpecificResource",
+      "purpose": "assessing",
+      "source": {
+        "id": "https://vocab.example.org/confidence/reliable",
+        "type": "Concept",
+        "label": { "en": ["Reliable"], "fr": ["Fiable"] }
+      }
+    }
+  ]
+}
+```
+
+In IIIF Presentation 2, an `oa:SpecificResource` resource with a `full` source and an
+`oa:hasPurpose` is normalized to the same model.
+
+**Linked annotations (linking).** A `SpecificResource` with `"purpose": "linking"` is shown, under the caption "Linked annotations" (`labels.linkedAnnotations`, see [MIRADOR-CONFIGURATION.md](MIRADOR-CONFIGURATION.md#annotation-labels)),
+as one named row per target (several bodies pointing to the same annotation give one row). The row title is the
+body `label`, else the `label` of the target annotation, else the end of its id; the subtitle is the value of the
+target's metadata named by `scientificAnnotations.linkSubtitleMetadataLabel`, then where it is
+("on this page", "on <canvas label>", or "Not available in this viewer").
+
+- The target is matched by id (or its `#target-N` form for an expanded multi-target annotation) among the
+  annotations of the current canvas, then among the annotations already loaded for the other canvases of the
+  manifest. Nothing is fetched: an annotation that is not loaded stays an unavailable row (still focusable,
+  `aria-disabled`, with the reason).
+- Clicking a row selects the target; on another canvas the viewer first goes to that canvas. The target card
+  gets a "Back to ..." link and a "Cited by" line listing the annotations that link to it.
+- Hovering or focusing a card lights its zone together with the zones it links to; hovering a row lights its target only.
+  "Show all" frames the zone and its linked zones.
+- A `linking` body whose source is not an `Annotation` (and is not loaded) is shown as a link that opens in a new tab.
+
+```json
+{
+  "type": "SpecificResource",
+  "purpose": "linking",
+  "source": { "id": "https://iiif.example.org/annotation/xrf-point-1", "type": "Annotation" }
+}
+```
+
+#### Classification cards
+
+An annotation whose `motivation` contains `classifying` or `identifying` (the body purposes are not used for routing) is shown as a summary card. Collapsed: a kicker ("Classification" / "Identification"), the title (the annotation `label`, else the class labels, else the start of the text) and two lines of text. Selecting the card expands it:
+
+| Body | Shown as |
+|---|---|
+| `TextualBody` with purpose `describing`, `commenting` or none | The text, in the reader's language (`language` variants with an explicit `purpose`, and `Choice`, are resolved) |
+| `SpecificResource` `classifying` / `identifying` | "Classified as" / "Identified as" chips |
+| `SpecificResource` `assessing` | "Assessment" chips |
+| `SpecificResource` `describing` | "Description" chips |
+| `SpecificResource` `tagging` | "Tags" chips |
+| Any other purpose | "Other terms" |
+| `SpecificResource` `linking` | "Linked annotations" |
+| `TextualBody` with purpose `classifying`, `identifying`, `assessing` or `tagging` | A free-text chip of that group |
+
+A chip label is the body `label`, else the source `label`, else the last segment of the source URI. Clicking a chip opens a menu ("Open in vocabulary" when the source is an http(s) URL). The report button ("Open report") uses `homepage`, else the first `text/html` `seeAlso`; every other `seeAlso` entry goes to the card's "⋮" menu.
+
+**Assessments are never paired with classes by position**, since bodies may be deduplicated by their producer. They are paired with a class only when the data says so:
+
+- the annotation has a single class: its assessments qualify it (shown as one row, the text moves under "Full statement");
+- a `Composite` (non-normative in WADM, read tolerantly) holds one class and its assessments;
+- one annotation per class (each card then has a single class).
+
+Otherwise the assessments are captioned "Overall assessment (see text)" and the text carries the pairing. A `Composite` with a `label` and `describing` items, or a source with `inScheme.label` (or a URI named by the host's `propertyGroupOf` option), makes a named "Description" row. Without a text, only the term groups are shown.
+
+### 5. Choice (Alternatives)
+
+A `Choice` body (W3C §4.3, IIIF cookbook recipe 0346) lists alternatives of which one is shown:
+the item whose `language` matches the reader's language, else the first. The item is rendered
+like any other body (nesting is bounded).
+
+```json
+{
+  "body": {
+    "type": "Choice",
+    "items": [
+      { "type": "TextualBody", "language": "en", "value": "Red layer" },
+      { "type": "TextualBody", "language": "fr", "value": "Couche rouge" }
+    ]
+  }
+}
+```
+
+### Composite, List and Independents (tolerated)
+
+The Web Annotation model also defines `Composite` (parts of one whole), `List` (ordered) and `Independents` (unrelated bodies). They are not normative in IIIF and rarely used, so the normalizer only reads them tolerantly into `{ type, items }` (`isCompositeBody`, `isListBody`, `isIndependentsBody`). Each item is normalized like any other body and keeps its own `purpose`; `id`, `label` (a plain string becomes a language map) and `purpose` of the construct are kept, as are its other properties (`creator`, `rights`, extensions). Items may be an array, a single object or a JSON-LD `{ "@list": [...] }` (also `item` / `oa:item` in v2); non-object items are dropped, nesting is bounded (as for `Choice`) and at most 500 items are kept. The construct itself is not rendered yet.
+
+```json
+{
+  "body": {
+    "type": "Composite",
+    "label": { "en": ["Lead white"] },
+    "items": [
+      { "type": "SpecificResource", "purpose": "classifying", "source": "https://example.org/vocab/lead-white" },
+      { "type": "SpecificResource", "purpose": "assessing", "source": "https://example.org/vocab/highly-reliable" }
+    ]
+  }
+}
+```
+
+Body objects of an unknown `type` are ignored (nothing is rendered).
 
 ### Multiple Bodies
 
@@ -383,6 +530,23 @@ For analysis points, use 1x1 pixel rectangle:
 ```
 
 > **Note:** The `annotationPostprocessor` automatically converts 1x1 rectangles to visible SVG circles.
+
+A `PointSelector` works too, alone or in a selector array (items of an array select the same content, WADM 4.2):
+
+```json
+{
+  "target": {
+    "type": "SpecificResource",
+    "source": "https://example.org/canvas/1",
+    "selector": [
+      { "type": "PointSelector", "x": 1500, "y": 2000 },
+      { "type": "FragmentSelector", "value": "xywh=1480,1980,40,40" }
+    ]
+  }
+}
+```
+
+An existing `SvgSelector` is preferred over a derived circle. Default styles: a point circle (or an unstyled `<circle>` / marker path the producer sent) gets the plugin's point style (`#00BFFF`, Mirador's default annotation colour: `fill-opacity` 0.18, 1.5 px stroke); a closed polygon is stroke-only (`fill="none"`, `stroke-width="2"`, `#1a73e8`) unless the SVG carries plain `fill` / `stroke` / `stroke-width` values, which are honoured. With `pointMarkersPlugin`, points are drawn as markers instead (see [MIRADOR-CONFIGURATION.md](./MIRADOR-CONFIGURATION.md#point-markers)). `<polygon>`/`<polyline>` SVGs are rebuilt as paths (pair them with a `FragmentSelector` bbox as fallback), `xywh=pixel:` is read as `xywh=`, and `xywh=percent:` is left untouched. Annotations embedded in a v3 manifest are processed by the postprocessor's manifest pass (or by `transformEmbeddedAnnotationPages` for manifests you inject yourself).
 
 ### Structured Target with Selector
 
@@ -513,24 +677,30 @@ Before publishing your annotations, verify:
 - [ ] `body` has valid `type` (`Dataset`, `Manifest`, or `TextualBody`)
 - [ ] Plottable Dataset bodies have an open `format` (`text/csv`, `text/plain`, `text/tab-separated-values`); binary formats are accepted but shown as a resource link, not plotted
 - [ ] `target` references a valid canvas URI
-- [ ] Point annotations use `xywh=x,y,1,1` format
+- [ ] Point annotations use `xywh=x,y,1,1` or a `PointSelector`
 - [ ] AnnotationPage is properly linked from Canvas `annotations` array (v3) or `otherContent` (v2 `sc:AnnotationList`)
 - [ ] External resources (CSV files, linked manifests) are accessible via CORS
 
 ## Mirador Configuration
 
-Remember to configure Mirador to display your annotations:
+With Mirador 4.2+, leave `annotations.filteredMotivations` unset: its default (an empty array) shows
+every motivation, including the W3C motivations `classifying`, `identifying`, `describing`, `assessing`
+and `linking`, and IIIF `supplementing`. If you restrict it, list every motivation your annotations
+use; anything missing is loaded but not displayed. Use the bare W3C names: `annotationPostprocessor`
+converts IIIF v2 (Open Annotation) annotations to the W3C model, so `oa:commenting` reaches Mirador as
+`commenting` (`sc:painting` is kept). The `oa:` forms only matter for v2 annotations that do not go
+through `annotationPostprocessor`.
 
-```typescript
-const viewer = Mirador.viewer({
-  annotations: {
-    filteredMotivations: [
-      'oa:commenting', 'oa:tagging', 'sc:painting',
-      'commenting', 'tagging',
-      'supplementing'  // Required for physicochemical annotations
-    ]
-  }
-}, [scientificAnnotationPlugin]);
+```javascript
+annotations: {
+  filteredMotivations: [
+    'commenting', 'tagging', 'painting', 'classifying', 'identifying',
+    'describing', 'assessing', 'linking', 'supplementing', 'sc:painting',
+    // Only for v2 annotations that bypass annotationPostprocessor:
+    'oa:commenting', 'oa:tagging', 'oa:classifying', 'oa:identifying',
+    'oa:describing', 'oa:assessing', 'oa:linking',
+  ],
+}
 ```
 
 ## Protected datasets (IIIF Auth)

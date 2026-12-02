@@ -75,6 +75,8 @@ interface BaseBody {
   label?: LocalizedString;
   /** Declared IIIF service(s) on the resource, e.g. an Auth service. */
   service?: IiifService | IiifService[];
+  /** Web Annotation purpose(s), e.g. `classifying`, `describing`, `linking`. */
+  purpose?: string | string[];
 }
 
 /** Case 1: Manifest body - linked IIIF Manifest */
@@ -89,6 +91,8 @@ export interface DatasetBody extends BaseBody {
   type: 'Dataset';
   id: string;
   format: 'text/csv' | 'text/plain' | 'text/tab-separated-values' | string;
+  /** Optional advisory `xyReading` extension; untrusted, validate with `parseXyReading`. */
+  xyReading?: unknown;
 }
 
 /** Case 3: TextualBody - static text content */
@@ -99,8 +103,48 @@ export interface TextualBody extends BaseBody {
   language?: string;
 }
 
+/** Case 4: SpecificResource - a reference to another resource (concept, annotation, ...) */
+export interface SpecificResourceBody extends BaseBody {
+  type: 'SpecificResource';
+  source: string | { id: string; type?: string; label?: LocalizedString };
+  /** Region of the source (normalized selector or list of selectors). */
+  selector?: unknown;
+}
+
+/** Case 5: Choice (WADM §4.3, IIIF cookbook 0346) - alternatives of which one is shown. */
+export interface ChoiceBody extends BaseBody {
+  type: 'Choice';
+  items: AnnotationBody[];
+}
+
+/**
+ * Case 6: Composite / List / Independents (WADM multiplicity constructs, non-normative and rare
+ * in IIIF) - read tolerantly. `items` are normalized bodies, each keeping its own `purpose`.
+ * Composite: parts of one whole; List: ordered; Independents: unrelated bodies.
+ */
+interface MultiBody extends BaseBody {
+  items: AnnotationBody[];
+}
+export interface CompositeBody extends MultiBody {
+  type: 'Composite';
+}
+export interface ListBody extends MultiBody {
+  type: 'List';
+}
+export interface IndependentsBody extends MultiBody {
+  type: 'Independents';
+}
+
 /** Union of all supported body types (normalized model == v3). */
-export type AnnotationBodyV3 = ManifestBody | DatasetBody | TextualBody;
+export type AnnotationBodyV3 =
+  | ManifestBody
+  | DatasetBody
+  | TextualBody
+  | SpecificResourceBody
+  | ChoiceBody
+  | CompositeBody
+  | ListBody
+  | IndependentsBody;
 export type AnnotationBody = AnnotationBodyV3;
 
 /** Raw v2 annotation body (the `resource` field; arrays handled by the mapper). */
@@ -123,7 +167,7 @@ export interface AnnotationBodyV2 {
 export interface AnnotationTargetV3 {
   id?: string;
   type?: string;
-  source?: string;
+  source?: string | { id: string; type?: string; partOf?: unknown };
   selector?: unknown;
 }
 export type AnnotationTarget = AnnotationTargetV3;
@@ -147,6 +191,8 @@ export interface SeeAlsoEntryV3 {
   label?: LocalizedString;
   format?: string;
   profile?: string;
+  /** BCP 47 tag(s) the resource is written in (v3 list; v2 `language` may be a string). */
+  language?: string | string[];
 }
 export type SeeAlsoEntry = SeeAlsoEntryV3;
 
@@ -157,6 +203,7 @@ export interface SeeAlsoEntryV2 {
   label?: LocalizedStringV2;
   format?: string;
   profile?: string;
+  language?: string | string[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -174,6 +221,10 @@ export interface AnnotationV3 {
   label?: LocalizedString;
   metadata?: MetadataEntry[];
   seeAlso?: SeeAlsoEntry | SeeAlsoEntry[];
+  /** Human-readable page about the annotation (IIIF `homepage`); read defensively, producers vary. */
+  homepage?: SeeAlsoEntry | SeeAlsoEntry[];
+  /** Alternative representations, e.g. a downloadable file (IIIF `rendering`). */
+  rendering?: SeeAlsoEntry | SeeAlsoEntry[];
 }
 export type IIIFAnnotation = AnnotationV3;
 
@@ -190,6 +241,10 @@ export interface AnnotationV2 {
   label?: LocalizedStringV2;
   metadata?: MetadataEntryV2[];
   seeAlso?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
+  /** Human-readable page (becomes v3 `homepage`). */
+  related?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
+  /** Alternative representation (stays `rendering` in v3). */
+  rendering?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
   [key: string]: unknown;
 }
 
@@ -230,7 +285,69 @@ export function isTextualBody(body: AnnotationBody): body is TextualBody {
   return body.type === 'TextualBody';
 }
 
-/** Helper to normalize body to array */
-export function normalizeBody(body: AnnotationBody | AnnotationBody[]): AnnotationBody[] {
+export function isSpecificResourceBody(body: AnnotationBody): body is SpecificResourceBody {
+  return body.type === 'SpecificResource';
+}
+
+export function isChoiceBody(body: AnnotationBody): body is ChoiceBody {
+  return body.type === 'Choice' && Array.isArray((body as ChoiceBody).items);
+}
+
+export function isCompositeBody(body: AnnotationBody): body is CompositeBody {
+  return body.type === 'Composite' && Array.isArray((body as CompositeBody).items);
+}
+
+export function isListBody(body: AnnotationBody): body is ListBody {
+  return body.type === 'List' && Array.isArray((body as ListBody).items);
+}
+
+export function isIndependentsBody(body: AnnotationBody): body is IndependentsBody {
+  return body.type === 'Independents' && Array.isArray((body as IndependentsBody).items);
+}
+
+/** Deepest nesting walked in Choice / Composite / List / Independents bodies. */
+export const MAX_BODY_DEPTH = 4;
+
+/** A multiplicity body holding `items` (Choice, Composite, List or Independents). */
+export function isItemsBody(
+  body: AnnotationBody
+): body is ChoiceBody | CompositeBody | ListBody | IndependentsBody {
+  return (
+    isChoiceBody(body) || isCompositeBody(body) || isListBody(body) || isIndependentsBody(body)
+  );
+}
+
+/** Purposes of a body, keeping only strings (producer data is untrusted). */
+export function stringPurposes(body: { purpose?: unknown }): string[] {
+  return [body.purpose ?? []].flat().filter((p): p is string => typeof p === 'string' && p !== '');
+}
+
+/** A SpecificResource whose purpose includes `linking` (a pointer to another resource, e.g. evidence). */
+export function isLinkingBody(body: AnnotationBody): body is SpecificResourceBody {
+  return isSpecificResourceBody(body) && stringPurposes(body).includes('linking');
+}
+
+/** BCP47 language tags of a body: `language` may be a string or an array; other values are ignored. */
+export function stringLanguages(body: object): string[] {
+  return [(body as { language?: unknown }).language ?? []].flat().filter((l): l is string => typeof l === 'string' && l !== '');
+}
+
+/** Id of a SpecificResource's source, whether `source` is a string or an object. */
+export function srSourceId(body: SpecificResourceBody): string {
+  const { source } = body;
+  if (typeof source === 'string') return source;
+  return typeof source?.id === 'string' ? source.id : '';
+}
+
+/** Label of a SpecificResource: its own, else its source's. */
+export function srLabel(body: SpecificResourceBody): LocalizedString | undefined {
+  if (body.label) return body.label;
+  const { source } = body;
+  return typeof source === 'object' && source ? source.label : undefined;
+}
+
+/** Helper to normalize body to array (absent bodies give an empty list) */
+export function normalizeBody(body: AnnotationBody | AnnotationBody[] | null | undefined): AnnotationBody[] {
+  if (body == null) return [];
   return Array.isArray(body) ? body : [body];
 }

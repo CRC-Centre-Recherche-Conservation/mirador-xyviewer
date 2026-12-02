@@ -31,3 +31,13 @@ export {
   searchResultFocusPlugin,
   ConnectedSearchResultFocusPlugin,
 } from './SearchResultFocusPlugin';
+
+export {
+  pointMarkersPlugin,
+  ConnectedPointMarkersPlugin,
+} from './PointMarkersPlugin';
+
+export {
+  localizedLinksPlugin,
+  LocalizedLinksPluginComponent,
+} from './LocalizedLinksPlugin';

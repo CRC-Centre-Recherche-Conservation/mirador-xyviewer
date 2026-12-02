@@ -25,7 +25,7 @@ Welcome to the mirador-xyviewer documentation. This plugin enables visualization
 ### 1. Install
 
 ```bash
-npm install mirador mirador-xyviewer
+npm install mirador mirador-xyviewer @mui/material @mui/icons-material plotly.js react-plotly.js
 ```
 
 ### 2. Configure
@@ -35,7 +35,7 @@ import Mirador from 'mirador';
 import {
   scientificAnnotationPlugin,
   imageComparisonPlugin,       // Optional: image comparison
-  metadataFiltersPlugin,       // Optional: annotation filtering
+  metadataFiltersPlugin,       // Optional: annotation filtering + hides filtered shapes on the canvas
   selectionHighlightPlugin,    // Optional: zoom + pulse on selection
   annotationPostprocessor
 } from 'mirador-xyviewer';
@@ -46,19 +46,13 @@ const viewer = Mirador.viewer({
     manifestId: 'https://example.org/manifest.json',
     highlightAllAnnotations: true,
   }],
-  annotations: {
-    filteredMotivations: [
-      'oa:commenting', 'oa:tagging', 'sc:painting',
-      'commenting', 'tagging', 'supplementing'
-    ],
-  },
   requests: {
     postprocessors: [annotationPostprocessor],
   },
 }, [
   scientificAnnotationPlugin,  // Required: spectrum visualization
   imageComparisonPlugin,       // Optional: image comparison
-  metadataFiltersPlugin,       // Optional: metadata filters
+  metadataFiltersPlugin,       // Optional: metadata filters + canvas shape hiding (an array: pass as is or spread)
   selectionHighlightPlugin     // Optional: zoom + pulse animation on selection
 ]);
 ```
@@ -93,7 +87,7 @@ energy_kev,counts
 
 | Issue | Solution |
 |-------|----------|
-| Annotations not visible | Add `supplementing` to `filteredMotivations` |
+| Annotations not visible | Leave `filteredMotivations` unset (Mirador 4.2+), or add the missing motivation (see [Mirador Configuration](MIRADOR-CONFIGURATION.md#annotations-not-showing)) |
 | Points not showing | Add `annotationPostprocessor` to `requests.postprocessors` |
 | CORS errors | Set `osdConfig.crossOriginPolicy: 'Anonymous'` |
 | Spectra not loading | Check MIME type and file size (<5MB) |

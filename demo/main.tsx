@@ -7,8 +7,10 @@
 
 import Mirador from 'mirador';
 import { miradorImageToolsPlugin } from 'mirador-image-tools';
-import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, annotationPostprocessor } from '../src';
+import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, pointMarkersPlugin, localizedLinksPlugin, annotationPostprocessor } from '../src';
 import { setupDemoAuth, rewriteBackendUrls } from './demo-auth';
+import { contentStateFromLocation, createContentStateOpener, openContentState, setupContentStateInputs } from './contentStateInputs';
+import { openLocalFilePlugins } from './openLocalFilePlugin';
 
 // The demo runs against the REAL published Avranches manuscript manifest — itself
 // IIIF Presentation v2 (sc:Manifest / sequences / canvases) and carrying NO
@@ -19,6 +21,28 @@ import { setupDemoAuth, rewriteBackendUrls } from './demo-auth';
 // also registered in the catalog so both IIIF versions are available from
 // Mirador's own "Add resource" UI.
 const EMMSM_MANIFEST = 'https://emmsm.unicaen.fr/manifests/Avranches_BM_59.json';
+// The INHA thesaurus holds both colours and layers under one host, so the host alone cannot tell
+// the rows apart: the demo names the concepts of the sample data. Loterre terms are all elements.
+const INHA_GROUPS: Record<string, string> = {
+  'd549884f-ed29-4a28-87c8-07311d9a14ad': 'Colour', // Blue
+  '65911707-7503-4511-a7f8-50d7950e8178': 'Colour', // Orange
+  '40a69b4b-2477-4c60-b301-4fc97cb6bcc8': 'Layer', // Colored layer
+};
+
+function demoPropertyGroupOf(uri: string): string | undefined {
+  try {
+    const { hostname, pathname } = new URL(uri);
+    if (hostname === 'data.loterre.fr') return 'Elements';
+    if (hostname === 'thesaurus.inha.fr') {
+      const id = pathname.split('/').pop() ?? '';
+      return Object.prototype.hasOwnProperty.call(INHA_GROUPS, id) ? INHA_GROUPS[id] : undefined;
+    }
+  } catch {
+    // not a URL: no group
+  }
+  return undefined;
+}
+
 const V3_MANIFEST = `${import.meta.env.BASE_URL}avranches-manifest-v3.json`;
 
 // Canvases (…/AVRANCHES_MS059/<N>) for which a v2 annotation list is bundled.
@@ -105,11 +129,14 @@ function initMirador() {
     }
   }
 
+  // ?iiif-content= / ?manifest= replace the default window (see contentStateInputs.ts).
+  const requestedState = contentStateFromLocation();
+
   // Initialize Mirador with our plugin
   const miradorInstance = Mirador.viewer(
     {
       id: 'mirador-container',
-      windows: [
+      windows: requestedState ? [] : [
         {
           manifestId: EMMSM_MANIFEST,
           // Open directly on an annotated folio (canvas 10) so the analyses show.
@@ -125,6 +152,16 @@ function initMirador() {
         { manifestId: EMMSM_MANIFEST },
         { manifestId: V3_MANIFEST },
       ],
+      // Host options of the scientific annotation plugin.
+      scientificAnnotations: {
+        labels: {
+          linkedAnnotations: 'Evidence',
+          linkUnavailable: 'Evidence not available in this viewer',
+        },
+        propertyGroupOf: demoPropertyGroupOf,
+        linkSubtitleMetadataLabel: 'Technique',
+        hiddenFilterGroups: ['Identified materials'],
+      },
       // Mirador configuration
       window: {
         allowClose: true,
@@ -137,8 +174,6 @@ function initMirador() {
         // Widen the side panel (annotations / analyses) beyond Mirador's 235px default so the
         // spectrum plots have room to breathe.
         defaultSidebarPanelWidth: 360,
-        // Show annotation markers on canvas for every window (else only on hover).
-        highlightAllAnnotations: true,
         panels: {
           annotations: true,
           info: true,
@@ -155,20 +190,23 @@ function initMirador() {
       // Annotation configuration
       annotations: {
         htmlSanitizationRuleSet: 'iiif',
-        // Include 'supplementing' motivation (used by scientific annotations)
-        // Default Mirador only shows: oa:commenting, oa:tagging, sc:painting, commenting, tagging
-        filteredMotivations: [
-          'oa:commenting',
-          'oa:tagging',
-          'sc:painting',
-          'commenting',
-          'tagging',
-          'supplementing',  // Required for IIIF v3 scientific annotations
-        ],
       },
       // OpenSeadragon configuration for CORS
       osdConfig: {
         crossOriginPolicy: 'Anonymous',
+      },
+      // en/fr strings for the "Open local file" plugins (see openLocalFilePlugin.tsx).
+      translations: {
+        en: {
+          openLocalFile: 'Open local file',
+          openLocalFileHelp: 'IIIF manifest or Content State (.json). Tip: you can also paste a link or drop a file onto the viewer.',
+          or: 'or',
+        },
+        fr: {
+          openLocalFile: 'Ouvrir un fichier local',
+          openLocalFileHelp: 'Manifeste IIIF ou Content State (.json). Astuce : vous pouvez aussi coller un lien ou déposer un fichier sur la visionneuse.',
+          or: 'ou',
+        },
       },
       // Request postprocessors: inject the v2 annotation lists onto the published
       // manifest, and transform point annotations (xywh w=1,h=1) into SVG circles.
@@ -178,13 +216,17 @@ function initMirador() {
         postprocessors: [injectAvranchesAnnotations, rewriteBackendUrls, annotationPostprocessor],
       },
     },
-    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus)
-    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin]
+    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus + localized links)
+    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, ...metadataFiltersPlugin, selectionHighlightPlugin, pointMarkersPlugin, searchResultFocusPlugin, localizedLinksPlugin, ...openLocalFilePlugins]
   );
 
   // Demo-only: the full carto-chimie auth story on REAL data — one Sign-in unlocks the
   // spectra AND the maXRF maps, all proxied through /lab. See demo-auth.ts.
   setupDemoAuth(miradorInstance.store);
+
+  // IIIF Content State 1.0: query string, paste, drag and drop, "Open local file" (rail + Add resource drawer).
+  setupContentStateInputs(miradorInstance.store);
+  if (requestedState) void openContentState(createContentStateOpener(miradorInstance.store), requestedState);
 
   // Expose to window for DevTools inspection (dev only)
   if (isDev && typeof window !== 'undefined') {
@@ -196,6 +238,7 @@ function initMirador() {
     console.log('%c[XYViewer] Image comparison plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Metadata filters plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Selection highlight plugin loaded', 'color: #4CAF50; font-weight: bold');
+    console.log('%c[XYViewer] Point markers plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Search result focus plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('[XYViewer] Supported body types: Manifest, Dataset, TextualBody');
   }

@@ -16,6 +16,7 @@ import {
 } from 'mirador';
 import type { MiradorState, MiradorPlugin } from '../types/mirador';
 import type { Dispatch, AnyAction } from 'redux';
+import { containPlugin } from './containPlugin';
 
 /**
  * True when the current selection is a search-result annotation and the left
@@ -41,6 +42,8 @@ interface TargetProps {
 interface PluginWrapperProps {
   targetProps: TargetProps;
   TargetComponent: React.ComponentType<TargetProps>;
+  /** Rest of Mirador's wrap chain, when other plugins wrap the same target. */
+  children?: React.ReactNode;
   selectedAnnotationId?: string | null;
   searchAnnotationIds: Set<string>;
   leftCompanionWindowId?: string;
@@ -56,6 +59,7 @@ interface PluginWrapperProps {
 const SearchResultFocusPluginComponent: React.FC<PluginWrapperProps> = ({
   targetProps,
   TargetComponent,
+  children,
   selectedAnnotationId,
   searchAnnotationIds,
   leftCompanionWindowId,
@@ -84,7 +88,7 @@ const SearchResultFocusPluginComponent: React.FC<PluginWrapperProps> = ({
     updateCompanionWindow,
   ]);
 
-  return <TargetComponent {...targetProps} />;
+  return <>{children ?? <TargetComponent {...targetProps} />}</>;
 };
 
 interface SearchAnnotationList {
@@ -122,7 +126,7 @@ export const ConnectedSearchResultFocusPlugin = connect(
   mapDispatchToProps,
 )(SearchResultFocusPluginComponent);
 
-export const searchResultFocusPlugin: MiradorPlugin = {
+export const searchResultFocusPlugin: MiradorPlugin = containPlugin({
   target: 'AnnotationsOverlay',
   mode: 'wrap',
   name: 'SearchResultFocusPlugin',
@@ -132,7 +136,7 @@ export const searchResultFocusPlugin: MiradorPlugin = {
   }>,
   mapStateToProps: mapStateToProps as MiradorPlugin['mapStateToProps'],
   mapDispatchToProps: mapDispatchToProps as unknown as MiradorPlugin['mapDispatchToProps'],
-};
+});
 
 export { SearchResultFocusPluginComponent };
 export default searchResultFocusPlugin;

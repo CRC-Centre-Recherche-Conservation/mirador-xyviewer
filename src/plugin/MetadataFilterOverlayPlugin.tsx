@@ -1,0 +1,79 @@
+/**
+ * MetadataFilterOverlayPlugin
+ *
+ * Applies the metadata filters to the shapes Mirador draws on the canvas: annotations
+ * hidden by the filter (see filtersStore) are removed from the AnnotationsOverlay
+ * `annotations` prop, in sync with the side-panel list. Wraps AnnotationsOverlay.
+ */
+
+import React, { useMemo } from 'react';
+import type { MiradorPlugin } from '../types/mirador';
+import { containPlugin } from './containPlugin';
+import { filterLists, shapeLookup, useFilterRevision, withAnnotations, type HiddenLookup, type OverlayAnnotationList } from './overlayChain';
+
+/**
+ * Removes the resources hidden by the filter from Mirador's annotation lists.
+ * The selected annotation stays (as in the panel) and lists are never mutated: a
+ * changed list is a prototype-linked copy, so Mirador's wrapper methods keep working.
+ * Returns the input array itself when nothing is hidden (see filterLists).
+ * @internal Exposed for tests; not part of the public API.
+ */
+export function filterOverlayAnnotations<T extends OverlayAnnotationList>(
+  lists: T[],
+  hiddenFor: HiddenLookup,
+  selectedAnnotationId?: string | null,
+): T[] {
+  return filterLists(lists, (res) => {
+    const id = res?.id;
+    if (typeof id !== 'string' || id === selectedAnnotationId || !res.targetId) return true;
+    return !hiddenFor(res.targetId)?.has(id);
+  });
+}
+
+interface TargetProps {
+  windowId: string;
+  annotations?: OverlayAnnotationList[];
+  selectedAnnotationId?: string | null;
+  [key: string]: unknown;
+}
+
+interface PluginWrapperProps {
+  targetProps: TargetProps;
+  TargetComponent: React.ComponentType<TargetProps>;
+  /** Rest of Mirador's wrap chain, when other plugins wrap the same target. */
+  children?: React.ReactNode;
+}
+
+export const MetadataFilterOverlayPluginComponent: React.FC<PluginWrapperProps> = ({
+  targetProps,
+  TargetComponent,
+  children,
+}) => {
+  const { windowId, annotations, selectedAnnotationId } = targetProps;
+  const version = useFilterRevision(windowId);
+
+  const filtered = useMemo(
+    () => (annotations ? filterOverlayAnnotations(annotations, shapeLookup(windowId), selectedAnnotationId) : annotations),
+    // `version` forces a recompute when the store changes.
+    [annotations, windowId, selectedAnnotationId, version],
+  );
+
+  if (children) return <>{withAnnotations(children, filtered)}</>;
+  return <TargetComponent {...targetProps} annotations={filtered} />;
+};
+
+/**
+ * Plugin definition for Mirador. Internal: shipped as part of `metadataFiltersPlugin`
+ * (a Mirador plugin has a single target, so the pair is exported as an array).
+ */
+export const metadataFilterOverlayPlugin: MiradorPlugin = containPlugin({
+  target: 'AnnotationsOverlay',
+  mode: 'wrap',
+  name: 'MetadataFilterOverlayPlugin',
+  component: MetadataFilterOverlayPluginComponent as unknown as React.ComponentType<{
+    targetProps: Record<string, unknown>;
+    TargetComponent: React.ComponentType<unknown>;
+  }>,
+});
+
+export default metadataFilterOverlayPlugin;

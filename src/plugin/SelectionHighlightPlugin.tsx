@@ -10,9 +10,8 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import ReactDOM from 'react-dom';
 import type { MiradorPlugin } from '../types/mirador';
-
-/** Default point radius (matches annotationTransformer.ts) */
-const DEFAULT_POINT_RADIUS = 12;
+import { DEFAULT_POINT_RADIUS, parsePoint, parseXYWH, svgBounds } from '../utils/annotationSelectors';
+import { containPlugin } from './containPlugin';
 
 /** Animation duration in milliseconds */
 const PULSE_DURATION = 2000;
@@ -36,6 +35,8 @@ interface AnnotationResource {
   // These are getters that return computed values
   fragmentSelector?: [number, number, number, number] | null;
   svgSelector?: { value: string; type?: string } | null;
+  /** Selector list (getter); read for selectors Mirador's other getters do not expose. */
+  selector?: unknown;
 }
 
 /**
@@ -91,11 +92,15 @@ interface TargetProps {
   selectedAnnotationId?: string | null;
   viewer?: OSDViewer | null;
   canvasWorld?: CanvasWorld;
+  /** Full lists, set by plugins that take annotations out of `annotations`. */
+  unsplitAnnotations?: AnnotationList[];
 }
 
 interface PluginWrapperProps {
   targetProps: TargetProps;
   TargetComponent: React.ComponentType<TargetProps>;
+  /** Rest of Mirador's wrap chain, when other plugins wrap the same target. */
+  children?: React.ReactNode;
 }
 
 /**
@@ -106,35 +111,32 @@ interface PluginWrapperProps {
  * @internal Exposed for tests; not part of the public API.
  */
 export function getAnnotationBounds(resource: AnnotationResource): [number, number, number, number] | null {
-  // Try fragment selector first: [x, y, width, height]
-  // The getter returns null if not present
+  // Fragment first: [x, y, width, height]. Mirador's getter yields NaN for `pixel:` /
+  // `percent:` values, so pixel ones are re-read from the selector list.
   const fragment = resource.fragmentSelector;
-  if (fragment && Array.isArray(fragment) && fragment.length === 4) {
+  if (fragment && Array.isArray(fragment) && fragment.length === 4 && fragment.every(Number.isFinite)) {
     return fragment as [number, number, number, number];
   }
+  const selectors = (Array.isArray(resource.selector) ? resource.selector : []) as Record<string, unknown>[];
+  for (const s of selectors) {
+    if (s?.type === 'FragmentSelector' && typeof s.value === 'string') {
+      const c = parseXYWH(s.value);
+      if (c) return [c.x, c.y, c.w, c.h];
+    }
+  }
 
-  // Try SVG selector: parse the SVG path to extract center point
   const svg = resource.svgSelector;
-  if (svg && svg.value) {
-    const svgString = svg.value;
-    // Extract the M (move to) command which contains the center x,y
-    // SVG path format: "M x y-radius A ..."
-    const moveMatch = svgString.match(/M\s*([\d.]+)\s+([\d.]+)/);
-    if (moveMatch) {
-      const x = parseFloat(moveMatch[1]);
-      // The y coordinate in the path is y-radius, so we need to add back the radius
-      // to get the center point
-      const yMinusRadius = parseFloat(moveMatch[2]);
+  if (svg && typeof svg.value === 'string') {
+    const bounds = svgBounds(svg.value);
+    if (bounds) return bounds;
+  }
 
-      // Try to extract radius from the arc command
-      const arcMatch = svgString.match(/A\s*([\d.]+)\s+([\d.]+)/);
-      const radius = arcMatch ? parseFloat(arcMatch[1]) : DEFAULT_POINT_RADIUS;
-
-      const y = yMinusRadius + radius;
-
-      // Return bounds as [x, y, width, height] centered on the point
-      const size = radius * 2;
-      return [x - radius, y - radius, size, size];
+  // PointSelector not (yet) turned into a circle, e.g. an embedded page over the budget or injected without the manifest pass.
+  for (const s of selectors) {
+    const p = parsePoint(s);
+    if (p) {
+      const size = DEFAULT_POINT_RADIUS * 2;
+      return [p.x - DEFAULT_POINT_RADIUS, p.y - DEFAULT_POINT_RADIUS, size, size];
     }
   }
 
@@ -340,8 +342,11 @@ const PulseOverlay: React.FC<{
 const SelectionHighlightPluginComponent: React.FC<PluginWrapperProps> = ({
   targetProps,
   TargetComponent,
+  children,
 }) => {
-  const { annotations = [], searchAnnotations = [], selectedAnnotationId, viewer } = targetProps;
+  const { annotations: shownAnnotations = [], searchAnnotations = [], selectedAnnotationId, viewer, unsplitAnnotations } = targetProps;
+  // Markers take points out of `annotations` (see PointMarkersPlugin): the pulse still needs them.
+  const annotations = unsplitAnnotations ?? shownAnnotations;
 
   const [pulseTarget, setPulseTarget] = useState<{
     bounds: [number, number, number, number];
@@ -361,7 +366,12 @@ const SelectionHighlightPluginComponent: React.FC<PluginWrapperProps> = ({
       const resource = resolveSelectedResource(annotations, searchAnnotations, selectedAnnotationId);
 
       if (resource) {
-        const bounds = getAnnotationBounds(resource);
+        let bounds: ReturnType<typeof getAnnotationBounds> = null;
+        try {
+          bounds = getAnnotationBounds(resource);
+        } catch {
+          // A malformed selector must not take the viewer down.
+        }
 
         if (bounds) {
           // Trigger pulse animation
@@ -391,7 +401,7 @@ const SelectionHighlightPluginComponent: React.FC<PluginWrapperProps> = ({
 
   return (
     <>
-      <TargetComponent {...targetProps} />
+      {children ?? <TargetComponent {...targetProps} />}
       {pulseOverlay}
     </>
   );
@@ -401,7 +411,7 @@ const SelectionHighlightPluginComponent: React.FC<PluginWrapperProps> = ({
  * Plugin definition for Mirador
  * Wraps AnnotationsOverlay to intercept selection changes and add visual feedback
  */
-export const selectionHighlightPlugin: MiradorPlugin = {
+export const selectionHighlightPlugin: MiradorPlugin = containPlugin({
   target: 'AnnotationsOverlay',
   mode: 'wrap',
   name: 'SelectionHighlightPlugin',
@@ -409,7 +419,7 @@ export const selectionHighlightPlugin: MiradorPlugin = {
     targetProps: Record<string, unknown>;
     TargetComponent: React.ComponentType<unknown>;
   }>,
-};
+});
 
 export { SelectionHighlightPluginComponent as ConnectedSelectionHighlightPlugin };
 

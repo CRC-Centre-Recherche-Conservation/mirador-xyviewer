@@ -6,6 +6,9 @@
  * - Case 1 (Manifest): Opens in new Mirador window
  * - Case 2 (Dataset): Fetches and plots spectrum
  * - Case 3 (TextualBody): Renders static text
+ * - Case 4 (SpecificResource): Chips, or an "Evidence" button for purpose `linking`
+ * - Case 5 (Choice): Renders one alternative
+ * Unknown body types render nothing.
  */
 
 import React from 'react';
@@ -14,19 +17,42 @@ import type {
   AnnotationBody,
   LocalizedString,
   DatasetBody as DatasetBodyType,
+  SpecificResourceBody as SpecificResourceBodyType,
 } from '../types/iiif';
 import {
   isManifestBody,
   isDatasetBody,
   isTextualBody,
+  isSpecificResourceBody,
+  isChoiceBody,
+  MAX_BODY_DEPTH,
+  isLinkingBody,
   normalizeBody,
 } from '../types/iiif';
+import { ErrorBoundary, ErrorNotice } from './ErrorBoundary';
 import { ManifestBody } from './ManifestBody';
 import { DatasetBody } from './DatasetBody';
 import { TextualBody } from './TextualBody';
+import { SpecificResourceBody } from './SpecificResourceBody';
+import { LinkedAnnotationList } from './LinkedAnnotationList';
+import { pickChoiceItem, selectLanguageVariants } from '../utils/bodySelection';
+import { useLanguagePreferences } from '../utils/LanguageContext';
 import type { SpectrumData, DatasetRequestOptions } from '../types/dataset';
+import type { AnnotationBodyLabels } from '../types/mirador';
 
-export interface AnnotationBodyRendererProps {
+export type { AnnotationBodyLabels };
+
+/** Selection wiring for linking bodies. */
+interface LinkingProps {
+  /** Id of the annotation these bodies belong to (origin of followed links). */
+  annotationId?: string;
+  windowId?: string;
+  selectAnnotation?: (windowId: string, annotationId: string) => void;
+  canvasAnnotationIds?: Iterable<string>;
+  labels?: AnnotationBodyLabels;
+}
+
+export interface AnnotationBodyRendererProps extends LinkingProps {
   /** The annotation body (single or array) */
   body: AnnotationBody | AnnotationBody[];
   /** Label from the parent annotation */
@@ -45,6 +71,35 @@ export interface AnnotationBodyRendererProps {
   requestOptions?: DatasetRequestOptions;
   /** Called when a dataset needs auth (401/403); surfaces a "Sign in" button. */
   onAuthRequired?: (body: DatasetBodyType) => void | Promise<void>;
+  /** Mirador HTML sanitization rule set for text/html bodies (default 'iiif'). */
+  ruleSet?: string;
+}
+
+/** A run of bodies rendered as one block: chips, linking buttons or a single other body. */
+type Segment =
+  | { kind: 'chips'; bodies: SpecificResourceBodyType[] }
+  | { kind: 'links'; bodies: SpecificResourceBodyType[] }
+  | { kind: 'body'; body: AnnotationBody };
+
+/** Gather all chips (and all linking buttons) into one block at their first position. */
+function toSegments(bodies: AnnotationBody[]): Segment[] {
+  const out: Segment[] = [];
+  let chips: Extract<Segment, { kind: 'chips' }> | undefined;
+  let links: Extract<Segment, { kind: 'links' }> | undefined;
+  for (const b of bodies) {
+    if (isSpecificResourceBody(b)) {
+      if (isLinkingBody(b)) {
+        if (!links) out.push((links = { kind: 'links', bodies: [] }));
+        links.bodies.push(b);
+      } else {
+        if (!chips) out.push((chips = { kind: 'chips', bodies: [] }));
+        chips.bodies.push(b);
+      }
+    } else {
+      out.push({ kind: 'body', body: b });
+    }
+  }
+  return out;
 }
 
 export const AnnotationBodyRenderer: React.FC<AnnotationBodyRendererProps> = ({
@@ -57,34 +112,57 @@ export const AnnotationBodyRenderer: React.FC<AnnotationBodyRendererProps> = ({
   onVisibilityChange,
   requestOptions,
   onAuthRequired,
+  ruleSet,
+  annotationId,
+  windowId,
+  selectAnnotation,
+  canvasAnnotationIds,
+  labels,
 }) => {
-  const bodies = normalizeBody(body);
+  const prefs = useLanguagePreferences();
+  const segments = React.useMemo(
+    () =>
+      toSegments(
+        selectLanguageVariants(
+          normalizeBody(body).filter((b) => b && typeof b === 'object'),
+          prefs
+        )
+      ),
+    [body, prefs]
+  );
 
   return (
     <Box>
-      {bodies.map((b, index) => (
-        <React.Fragment key={b.id || `body-${index}`}>
+      {segments.map((segment, index) => (
+        <React.Fragment key={index}>
           {index > 0 && <Divider sx={{ my: 1 }} />}
-          <BodySwitch
-            body={b}
-            annotationLabel={annotationLabel}
-            dispatch={dispatch}
-            addWindow={addWindow}
-            isActive={isActive}
-            onDataLoaded={onDataLoaded}
-            onVisibilityChange={onVisibilityChange}
-            requestOptions={requestOptions}
-            onAuthRequired={onAuthRequired}
-          />
+          <ErrorBoundary resetKey={segment} label="annotation body" fallback={<ErrorNotice />}>
+            <SegmentView
+              segment={segment}
+              annotationLabel={annotationLabel}
+              dispatch={dispatch}
+              addWindow={addWindow}
+              isActive={isActive}
+              onDataLoaded={onDataLoaded}
+              onVisibilityChange={onVisibilityChange}
+              requestOptions={requestOptions}
+              onAuthRequired={onAuthRequired}
+              ruleSet={ruleSet}
+              annotationId={annotationId}
+              windowId={windowId}
+              selectAnnotation={selectAnnotation}
+              canvasAnnotationIds={canvasAnnotationIds}
+              labels={labels}
+            />
+          </ErrorBoundary>
         </React.Fragment>
       ))}
     </Box>
   );
 };
 
-/** Internal component to switch on body type */
-interface BodySwitchProps {
-  body: AnnotationBody;
+interface SegmentViewProps extends LinkingProps {
+  segment: Segment;
   annotationLabel?: LocalizedString;
   dispatch: (action: unknown) => void;
   addWindow: (config: { manifestId: string }) => unknown;
@@ -93,19 +171,35 @@ interface BodySwitchProps {
   onVisibilityChange?: (id: string, visible: boolean) => void;
   requestOptions?: DatasetRequestOptions;
   onAuthRequired?: (body: DatasetBodyType) => void | Promise<void>;
+  /** Mirador HTML sanitization rule set for text/html bodies (default 'iiif'). */
+  ruleSet?: string;
+  /** Choice nesting level (bounds the recursion). */
+  depth?: number;
 }
 
-const BodySwitch: React.FC<BodySwitchProps> = ({
-  body,
-  annotationLabel,
-  dispatch,
-  addWindow,
-  isActive,
-  onDataLoaded,
-  onVisibilityChange,
-  requestOptions,
-  onAuthRequired,
-}) => {
+const SegmentView: React.FC<SegmentViewProps> = ({ segment, depth = 0, ...props }) => {
+  const prefs = useLanguagePreferences();
+
+  if (segment.kind === 'chips') {
+    return <SpecificResourceBody bodies={segment.bodies} purposeLabels={props.labels?.purposes} />;
+  }
+
+  if (segment.kind === 'links') {
+    return (
+      <LinkedAnnotationList
+        bodies={segment.bodies}
+        ownerId={props.annotationId}
+        labels={props.labels}
+        windowId={props.windowId}
+        selectAnnotation={props.selectAnnotation}
+        canvasAnnotationIds={props.canvasAnnotationIds}
+      />
+    );
+  }
+
+  const { body } = segment;
+  const { annotationLabel, dispatch, addWindow, isActive, ruleSet } = props;
+
   // Case 1: Manifest - render clickable link
   if (isManifestBody(body)) {
     return (
@@ -125,27 +219,30 @@ const BodySwitch: React.FC<BodySwitchProps> = ({
         body={body}
         annotationLabel={annotationLabel}
         isActive={isActive}
-        onDataLoaded={onDataLoaded}
-        onVisibilityChange={onVisibilityChange}
-        requestOptions={requestOptions}
-        onAuthRequired={onAuthRequired}
+        onDataLoaded={props.onDataLoaded}
+        onVisibilityChange={props.onVisibilityChange}
+        requestOptions={props.requestOptions}
+        onAuthRequired={props.onAuthRequired}
       />
     );
   }
 
   // Case 3: TextualBody - render static text
   if (isTextualBody(body)) {
-    return <TextualBody body={body} />;
+    return <TextualBody body={body} ruleSet={ruleSet} />;
   }
 
-  // Fallback: Unknown body type - render as JSON for debugging
-  return (
-    <Box sx={{ my: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
-      <code style={{ fontSize: '0.75rem', wordBreak: 'break-all' }}>
-        {JSON.stringify(body, null, 2)}
-      </code>
-    </Box>
-  );
+  // Case 5: Choice - show one alternative through the normal routing
+  if (isChoiceBody(body)) {
+    const item = depth < MAX_BODY_DEPTH ? pickChoiceItem(body, prefs) : undefined;
+    if (!item) return null;
+    const [inner] = toSegments([item]);
+    return <SegmentView {...props} segment={inner} depth={depth + 1} />;
+  }
+
+  // Unknown body type: render nothing.
+  console.debug('[XYViewer] Unsupported annotation body type:', (body as { type?: unknown }).type);
+  return null;
 };
 
 export default AnnotationBodyRenderer;

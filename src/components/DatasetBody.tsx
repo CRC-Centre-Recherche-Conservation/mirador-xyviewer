@@ -27,8 +27,11 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { DatasetBody as DatasetBodyType, LocalizedString } from '../types/iiif';
-import type { SpectrumData, FetchStatus, DatasetRequestOptions } from '../types/dataset';
-import { fetchDataset, fetchDatasetBlob, abortFetch, validateDatasetUrl } from '../services/datasetFetcher';
+import type { SpectrumData, FetchStatus, DatasetRequestOptions, DatasetErrorReason } from '../types/dataset';
+import { DATASET_ERROR_MESSAGES, downloadFailureMessage, isRetryable } from '../services/datasetErrors';
+import { isValidUrl } from '../utils/security';
+import { logFailure } from '../utils/userFacingError';
+import { fetchDataset, fetchDatasetFile, abortFetch, validateDatasetUrl, datasetCacheKey } from '../services/datasetFetcher';
 import {
   configureDatasetAuth,
   getRegisteredAuthHandler,
@@ -36,8 +39,10 @@ import {
 } from '../services/datasetAuth';
 import type { DatasetAuthHandler } from '../services/datasetAuth';
 import { datasetCache } from '../services/datasetCache';
-import { isValidUrl } from '../utils/security';
+import { parseXyReading } from '../utils/xyReading';
+import { hasExtension, resolveDownloadName, sanitizeFileName } from '../utils/downloadName';
 import { getLocalizedString } from '../utils/localization';
+import { useLanguagePreferences } from '../utils/LanguageContext';
 import { SpectrumPlot } from './SpectrumPlot';
 
 // The global sign-in handler registry lives in a lightweight, React-free module
@@ -58,7 +63,22 @@ const safeHost = (url: string): string | undefined => {
   }
 };
 
+/** Extensions for known raw-file formats; anything else gets none. */
+const RAW_EXTENSIONS: Record<string, string> = {
+  'text/csv': '.csv',
+  'text/tab-separated-values': '.tsv',
+  'text/plain': '.txt',
+};
+
 /** The resource's own file name (last path segment), for a download's suggested name. */
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
 const filenameFromUrl = (url: string): string => {
   try {
     const name = new URL(url).pathname.split('/').pop();
@@ -230,9 +250,11 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   const [status, setStatus] = useState<FetchStatus>('idle');
   const [data, setData] = useState<SpectrumData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorReason, setErrorReason] = useState<DatasetErrorReason | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [failedDownload, setFailedDownload] = useState<{ url: string; message: string } | null>(null);
 
   const mountedRef = useRef(true);
   const urlRef = useRef(body.id);
@@ -251,33 +273,38 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   const host = useMemo(() => safeHost(body.id), [body.id]);
 
   // Get display label
-  const displayLabel = getLocalizedString(body.label) ||
-    getLocalizedString(annotationLabel) ||
+  const langPrefs = useLanguagePreferences();
+  const displayLabel = getLocalizedString(body.label, langPrefs) ||
+    getLocalizedString(annotationLabel, langPrefs) ||
     'Spectrum Data';
+
+  // Stable string key: an equal-but-new xyReading object must not re-run the effects.
+  const cacheKey = useMemo(() => datasetCacheKey(body.id, body.xyReading), [body.id, body.xyReading]);
 
   // Validate URL on mount
   const validation = validateDatasetUrl(body.id, body.format);
 
   // Check cache on mount
   useEffect(() => {
+    setFailedDownload(null);
     silentTriedRef.current = false; // a different dataset gets its own silent attempt
-    const cached = datasetCache.get(body.id);
+    const cached = datasetCache.get(cacheKey);
     if (cached) {
       setData(cached);
       setStatus('success');
     }
-  }, [body.id]);
+  }, [cacheKey]);
 
   // Cleanup on unmount
   useEffect(() => {
     mountedRef.current = true;
-    urlRef.current = body.id;
+    urlRef.current = cacheKey;
 
     return () => {
       mountedRef.current = false;
       abortFetch(urlRef.current);
     };
-  }, [body.id]);
+  }, [cacheKey]);
 
   // Auto-expand when active
   useEffect(() => {
@@ -288,17 +315,20 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
   const handleFetch = useCallback(async () => {
     if (!validation.valid) {
-      setError(validation.error || 'Invalid dataset');
+      const reason = validation.reason ?? 'invalid-url';
+      setError(DATASET_ERROR_MESSAGES[reason]);
+      setErrorReason(reason);
       setStatus('error');
       return;
     }
 
     setStatus('loading');
     setError(null);
+    setErrorReason(undefined);
     setAuthRequired(false);
 
     const load = () =>
-      fetchDataset(body.id, body.format, displayLabel, requestOptions, { service: body.service });
+      fetchDataset(body.id, body.format, displayLabel, requestOptions, { service: body.service }, body.xyReading);
     let result = await load();
     if (!mountedRef.current) return;
 
@@ -313,7 +343,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
         /* no session — fall through to the protected notice */
       }
       if (!mountedRef.current) return;
-      datasetCache.delete(body.id);
+      datasetCache.delete(cacheKey);
       result = await load();
       if (!mountedRef.current) return;
     }
@@ -324,16 +354,17 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       setExpanded(true);
       onDataLoaded?.(body.id, result.data);
     } else {
-      setError(result.error || 'Failed to load dataset');
+      setError(result.error || DATASET_ERROR_MESSAGES.unknown);
+      setErrorReason(result.errorReason);
       setAuthRequired(result.authRequired === true);
       setStatus('error');
     }
   }, [body, displayLabel, validation, onDataLoaded, requestOptions, authHandler]);
 
   const handleRetry = useCallback(() => {
-    datasetCache.delete(body.id);
+    datasetCache.delete(cacheKey);
     handleFetch();
-  }, [body.id, handleFetch]);
+  }, [cacheKey, handleFetch]);
 
   // Sign-in affordance for auth-protected datasets. The host runs the login flow;
   // if it returns a Promise we re-fetch once it resolves (login window closed),
@@ -346,13 +377,13 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       if (maybePromise && typeof (maybePromise as Promise<void>).then === 'function') {
         await maybePromise;
         if (!mountedRef.current) return;
-        datasetCache.delete(body.id);
+        datasetCache.delete(cacheKey);
         handleFetch();
       }
     } catch (err) {
       // A host onAuthRequired may reject (e.g. the user closed the popup); recover quietly
       // rather than surface an unhandled rejection. The user can Retry.
-      console.debug('[mirador-xyviewer] sign-in did not complete:', err);
+      logFailure('sign-in did not complete', { error: err });
     } finally {
       if (mountedRef.current) setSigningIn(false);
     }
@@ -362,12 +393,19 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // <a download> click: browsers exempt downloads from popup blocking (unlike window.open after
   // an await, which loses the user gesture and is blocked silently), and it keeps the real file
   // name instead of a blob UUID.
-  const triggerDownload = useCallback(async () => {
-    const blob = await fetchDatasetBlob(body.id, requestOptions, { service: body.service });
+  const triggerDownload = useCallback(async (url: string, fallbackName?: string, label?: string) => {
+    // Host headers/credentials only go to the dataset's own origin; the raw file may live elsewhere.
+    const options = sameOrigin(url, body.id) ? requestOptions : undefined;
+    const { blob, filename } = await fetchDatasetFile(url, options, { service: body.service });
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = objectUrl;
-    a.download = filenameFromUrl(body.id);
+    a.download = resolveDownloadName({
+      urlName: filenameFromUrl(url),
+      headerName: filename,
+      label,
+      fallback: fallbackName,
+    });
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
@@ -379,12 +417,20 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // login and download automatically once it completes — one click, not "sign in" then a
   // second click on download. (Unlike handleSignIn, this re-attempts the download, not a plot
   // reload.) The download itself rides a fresh <a download> so it is never popup-blocked.
-  const handleOpenResource = useCallback(async () => {
+  // The raw file of an xyReading `derivedFrom` rides the same path and the same sign-in.
+  const downloadWithAuth = useCallback(async (url: string, fallbackName?: string, label?: string) => {
+    const bodyKey = cacheKey;
+    const reportFailure = (err: unknown) => {
+      if (!mountedRef.current || urlRef.current !== bodyKey) return;
+      setFailedDownload({ url, message: downloadFailureMessage(err) });
+    };
+    setFailedDownload(null);
     try {
-      await triggerDownload();
+      await triggerDownload(url, fallbackName, label);
     } catch (err) {
       if (!(err as { authRequired?: boolean }).authRequired || !authHandler) {
-        console.debug('[mirador-xyviewer] could not open dataset resource:', err);
+        logFailure('dataset resource could not be opened', { url, error: err });
+        reportFailure(err);
         return;
       }
       setSigningIn(true);
@@ -394,14 +440,63 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
           await maybePromise;
         }
         if (!mountedRef.current) return;
-        await triggerDownload();
+        await triggerDownload(url, fallbackName, label);
       } catch (signInErr) {
-        console.debug('[mirador-xyviewer] could not open dataset resource after sign-in:', signInErr);
+        logFailure('dataset resource could not be opened after sign-in', { url, error: signInErr });
+        reportFailure(signInErr);
       } finally {
         if (mountedRef.current) setSigningIn(false);
       }
     }
-  }, [triggerDownload, authHandler, body]);
+  }, [triggerDownload, authHandler, body, cacheKey]);
+
+  const handleOpenResource = useCallback(() => {
+    const ext = RAW_EXTENSIONS[body.format ?? ''] ?? '';
+    const stem = filenameFromUrl(body.id).replace(/\.[^.]*$/, '') || 'dataset';
+    return downloadWithAuth(body.id, ext ? `${stem}${ext}` : undefined, getLocalizedString(body.label, langPrefs));
+  }, [downloadWithAuth, body.id, body.format, body.label, langPrefs]);
+
+  // Raw file the curve was derived from (xyReading derivedFrom); never fetched automatically.
+  const rawSource = useMemo(() => parseXyReading(body.xyReading)?.derivedFrom, [body.xyReading]);
+  const handleDownloadRaw = useCallback(() => {
+    if (!rawSource) return;
+    const ext = RAW_EXTENSIONS[rawSource.format ?? ''] ?? '';
+    const label = getLocalizedString(rawSource.label, langPrefs);
+    // Last resort: the label (or the dataset's own name) as the stem, plus the format's extension.
+    const stem = sanitizeFileName(label.replace(/[\\/]/g, '_')) || `${filenameFromUrl(body.id).replace(/\.[^.]*$/, '') || 'dataset'}-raw`;
+    return downloadWithAuth(rawSource.id, hasExtension(stem) ? stem : `${stem}${ext}`, label);
+  }, [rawSource, body.id, downloadWithAuth, langPrefs]);
+  const rawTitle = rawSource ? getLocalizedString(rawSource.label, langPrefs) || rawSource.id : undefined;
+  // Offered in every state: the plain seeAlso link to this file is hidden in its favour.
+  const rawLink = rawSource ? (
+    <Link
+      component="button"
+      type="button"
+      onClick={handleDownloadRaw}
+      title={rawTitle}
+      aria-label={`Download raw data${rawTitle ? `: ${rawTitle}` : ''}`}
+      variant="caption"
+    >
+      Download raw data
+    </Link>
+  ) : null;
+
+  // The browser itself can often open what a script may not read (size cap, no CORS).
+  const downloadNotice = failedDownload ? (
+    <Alert severity="warning" sx={{ py: 0, mt: 0.5 }}>
+      <Typography variant="body2">
+        {failedDownload.message}
+        {isValidUrl(failedDownload.url) && (
+          <>
+            {' '}
+            <Link href={failedDownload.url} target="_blank" rel="noopener noreferrer">
+              Open the file directly
+            </Link>
+          </>
+        )}
+      </Typography>
+    </Alert>
+  ) : null;
 
   const toggleExpanded = useCallback(() => {
     setExpanded(prev => !prev);
@@ -421,7 +516,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // proprietary): the latter is not an error — we say so and link to the
   // resource itself (the annotation's seeAlso links are rendered above).
   if (!validation.valid) {
-    if (isValidUrl(body.id)) {
+    if (validation.reason === 'unsupported-format') {
       return (
         <Box sx={{ my: 1 }}>
           <Alert severity="warning" sx={{ py: 0.5 }}>
@@ -430,8 +525,10 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
               <Link component="button" type="button" onClick={handleOpenResource} title={body.id}>
                 Open resource
               </Link>
+              {rawLink && <> {rawLink}</>}
             </Typography>
           </Alert>
+          {downloadNotice}
         </Box>
       );
     }
@@ -439,7 +536,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       <Box sx={{ my: 1 }}>
         <Alert severity="warning" sx={{ py: 0.5 }}>
           <Typography variant="body2">
-            {validation.error || 'Invalid dataset configuration'}
+            {DATASET_ERROR_MESSAGES['invalid-url']}
           </Typography>
         </Alert>
       </Box>
@@ -449,7 +546,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   return (
     <Box sx={{ my: 1 }}>
       {/* Header with load button or expand toggle */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         {status === 'idle' && (
           <Button
             variant="outlined"
@@ -484,37 +581,46 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
             onRetry={handleRetry}
           />
         ) : (
-          // Genuinely broken (404 / network / parse): the loud error + Retry.
+          // Broken: friendly message; Retry only when a retry can help.
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Alert
-              severity="error"
+              severity={isRetryable(errorReason) ? 'error' : 'warning'}
               sx={{ py: 0, flexGrow: 1 }}
               action={
-                <IconButton size="small" onClick={handleRetry} aria-label="Retry">
-                  <RefreshIcon fontSize="small" />
-                </IconButton>
+                isRetryable(errorReason) ? (
+                  <IconButton size="small" onClick={handleRetry} aria-label="Retry">
+                    <RefreshIcon fontSize="small" />
+                  </IconButton>
+                ) : undefined
               }
             >
-              <Typography variant="body2">{error || 'Error'}</Typography>
+              <Typography variant="body2">
+                {(error || 'Error') + (errorReason === 'too-large' && rawLink ? ' Download the raw data instead.' : '')}
+              </Typography>
             </Alert>
           </Box>
         ))}
 
         {status === 'success' && data && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%' }}>
             <Button
               variant="text"
               size="small"
               onClick={toggleExpanded}
               startIcon={<ShowChartIcon />}
               endIcon={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              sx={{ textTransform: 'none', flexGrow: 1, justifyContent: 'flex-start' }}
+              sx={{ textTransform: 'none', justifyContent: 'flex-start', textAlign: 'left' }}
             >
               {displayLabel} ({data.points.length} points)
             </Button>
+            {rawLink && <Box sx={{ pl: 1 }}>{rawLink}</Box>}
           </Box>
         )}
+
+        {status !== 'success' && rawLink}
       </Box>
+
+      {downloadNotice}
 
       {/* Collapsible plot area */}
       <Collapse in={expanded && status === 'success' && data !== null}>
@@ -526,6 +632,11 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
               onDownloadSource={handleOpenResource}
               labels={plotLabels}
             />
+            {data.readingIgnored && (
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                Plotted as published: this dataset declares a correction this viewer cannot apply.
+              </Typography>
+            )}
           </Box>
         )}
       </Collapse>

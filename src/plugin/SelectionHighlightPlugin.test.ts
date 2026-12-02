@@ -21,6 +21,7 @@ interface AnnotationResource {
   targetId: string;
   fragmentSelector?: [number, number, number, number] | null;
   svgSelector?: { value: string } | null;
+  selector?: unknown;
 }
 
 interface AnnotationList {
@@ -48,7 +49,7 @@ describe('SelectionHighlightPlugin', () => {
 
     it('should parse SVG selector and extract bounds', () => {
       // SVG path for a circle at (100, 200) with radius 12
-      const svgValue = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M 100 188 A 12 12 0 1 1 100 212 A 12 12 0 1 1 100 188" fill="rgba(26, 115, 232, 0.3)" stroke="#1a73e8" stroke-width="2"/></svg>';
+      const svgValue = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M 100 188 A 12 12 0 1 1 100 212 A 12 12 0 1 1 100 188" fill="#00BFFF" fill-opacity="0.18" stroke="#00BFFF" stroke-width="1.5"/></svg>';
 
       const resource: AnnotationResource = {
         id: 'anno-1',
@@ -82,6 +83,44 @@ describe('SelectionHighlightPlugin', () => {
       // Should use DEFAULT_POINT_RADIUS = 12
       expect(bounds![2]).toBe(24); // width = 12 * 2
       expect(bounds![3]).toBe(24); // height = 12 * 2
+      // Centred on the move itself, not 12 px below it.
+      expect([bounds![0], bounds![1]]).toEqual([88, 176]);
+    });
+
+    it('falls back to a PointSelector when nothing else is readable', () => {
+      const resource = { id: 'a', targetId: 'c', selector: [{ type: 'PointSelector', x: 100, y: 200 }] };
+      expect(getAnnotationBounds(resource)).toEqual([88, 188, 24, 24]);
+    });
+
+    it('reads a pixel: fragment when Mirador yields NaN, and ignores percent:', () => {
+      const nan = [NaN, 2, 3, 4] as unknown as [number, number, number, number];
+      expect(
+        getAnnotationBounds({
+          id: 'a',
+          targetId: 'c',
+          fragmentSelector: nan,
+          selector: [{ type: 'FragmentSelector', value: 'xywh=pixel:1,2,3,4' }],
+        })
+      ).toEqual([1, 2, 3, 4]);
+      expect(
+        getAnnotationBounds({
+          id: 'a',
+          targetId: 'c',
+          fragmentSelector: nan,
+          selector: [{ type: 'FragmentSelector', value: 'xywh=percent:1,2,3,4' }],
+        })
+      ).toBeNull();
+    });
+
+    it('prefers the fragment bbox over the SVG in a selector array', () => {
+      expect(
+        getAnnotationBounds({
+          id: 'a',
+          targetId: 'c',
+          fragmentSelector: [0, 0, 60, 100],
+          svgSelector: { value: '<svg><polygon points="0,0 60,0 60,100"/></svg>' },
+        })
+      ).toEqual([0, 0, 60, 100]);
     });
 
     it('should return null for resource without selector', () => {
