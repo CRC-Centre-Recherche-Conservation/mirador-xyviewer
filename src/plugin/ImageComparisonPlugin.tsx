@@ -12,144 +12,23 @@ import { ImageComparisonSlider, type CanvasInfo } from '../components/ImageCompa
 import type { MiradorState, MiradorPlugin } from '../types/mirador';
 import type { LocalizedString } from '../types/iiif';
 import { getLocalizedString, resolvePreferredLanguages } from '../utils/localization';
+import { manifestCanvasImages, type RawManifest } from '../utils/annotationNormalizer';
 import { containPlugin } from './containPlugin';
-
-/**
- * Extract image URL from IIIF canvas
- * @internal Exposed for tests; not part of the public API.
- */
-export function extractImageUrl(canvas: IIIFCanvas): string | null {
-  // IIIF Presentation 3.0
-  if (canvas.items) {
-    for (const page of canvas.items) {
-      if (page.items) {
-        for (const annotation of page.items) {
-          if (annotation.body) {
-            const body = annotation.body;
-            if (typeof body === 'object' && 'id' in body) {
-              return body.id as string;
-            }
-            if (Array.isArray(body) && body[0]?.id) {
-              return body[0].id;
-            }
-          }
-        }
-      }
-    }
-  }
-  // IIIF Presentation 2.0
-  if (canvas.images) {
-    for (const image of canvas.images) {
-      if (image.resource) {
-        if (typeof image.resource === 'string') {
-          return image.resource;
-        }
-        if (image.resource['@id']) {
-          return image.resource['@id'];
-        }
-        if (image.resource.id) {
-          return image.resource.id;
-        }
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * Extract thumbnail URL from IIIF canvas
- * @internal Exposed for tests; not part of the public API.
- */
-export function extractThumbnailUrl(canvas: IIIFCanvas): string | null {
-  if (canvas.thumbnail) {
-    if (typeof canvas.thumbnail === 'string') {
-      return canvas.thumbnail;
-    }
-    if (Array.isArray(canvas.thumbnail) && canvas.thumbnail[0]) {
-      const thumb = canvas.thumbnail[0];
-      if (typeof thumb === 'string') {
-        return thumb;
-      }
-      return thumb.id || thumb['@id'] || null;
-    }
-    if (typeof canvas.thumbnail === 'object' && !Array.isArray(canvas.thumbnail)) {
-      return canvas.thumbnail.id || canvas.thumbnail['@id'] || null;
-    }
-  }
-  return null;
-}
-
-/** IIIF Canvas type (simplified) */
-interface IIIFCanvas {
-  id?: string;
-  '@id'?: string;
-  label?: LocalizedString | string;
-  items?: Array<{
-    items?: Array<{
-      body?: { id?: string } | Array<{ id?: string }>;
-    }>;
-  }>;
-  images?: Array<{
-    resource?: string | { '@id'?: string; id?: string };
-  }>;
-  thumbnail?: string | Array<string | { id?: string; '@id'?: string }> | { id?: string; '@id'?: string };
-}
-
-/** IIIF Manifest type (simplified) */
-interface IIIFManifest {
-  items?: IIIFCanvas[];
-  sequences?: Array<{ canvases?: IIIFCanvas[] }>;
-}
 
 /**
  * Extract canvases from manifest
  * @internal Exposed for tests; not part of the public API.
  */
 export function extractCanvases(
-  manifest: IIIFManifest | null | undefined,
+  manifest: RawManifest | null | undefined,
   preferredLanguages?: string[]
 ): CanvasInfo[] {
-  if (!manifest) return [];
-
-  const canvases: CanvasInfo[] = [];
-
-  // IIIF Presentation 3.0
-  if (manifest.items) {
-    manifest.items.forEach((canvas, index) => {
-      const id = canvas.id || canvas['@id'] || `canvas-${index}`;
-      const imageUrl = extractImageUrl(canvas);
-      if (imageUrl) {
-        canvases.push({
-          id,
-          label: getCanvasLabel(canvas.label, index, preferredLanguages),
-          imageUrl,
-          thumbnailUrl: extractThumbnailUrl(canvas) || undefined,
-        });
-      }
-    });
-  }
-
-  // IIIF Presentation 2.0
-  if (manifest.sequences) {
-    manifest.sequences.forEach((sequence) => {
-      if (sequence.canvases) {
-        sequence.canvases.forEach((canvas, index) => {
-          const id = canvas.id || canvas['@id'] || `canvas-${index}`;
-          const imageUrl = extractImageUrl(canvas);
-          if (imageUrl) {
-            canvases.push({
-              id,
-              label: getCanvasLabel(canvas.label, index, preferredLanguages),
-              imageUrl,
-              thumbnailUrl: extractThumbnailUrl(canvas) || undefined,
-            });
-          }
-        });
-      }
-    });
-  }
-
-  return canvases;
+  return manifestCanvasImages(manifest).map((c) => ({
+    id: c.id || `canvas-${c.index}`,
+    label: getCanvasLabel(c.label, c.index, preferredLanguages),
+    imageUrl: c.imageUrl,
+    thumbnailUrl: c.thumbnailUrl,
+  }));
 }
 
 /**
@@ -276,7 +155,7 @@ function mapStateToProps(
 
   // Get manifest JSON
   const manifestData = manifestId ? state.manifests?.[manifestId] : null;
-  const manifest = manifestData?.json as IIIFManifest | undefined;
+  const manifest = manifestData?.json as RawManifest | undefined;
 
   // Extract canvases
   const canvases = extractCanvases(manifest, resolvePreferredLanguages(state.config?.language));

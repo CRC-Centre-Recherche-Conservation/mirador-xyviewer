@@ -816,3 +816,113 @@ export function manifestLinks(manifestJson: unknown, property: ManifestLinkPrope
   if (!isObject(manifestJson)) return [];
   return toArray(manifestJson[property]).filter(isObject);
 }
+
+/** Canvas as manifests carry it, in either Presentation version (only what the image readers use). */
+export interface RawCanvas {
+  id?: string;
+  '@id'?: string;
+  label?: LocalizedString | string;
+  items?: Array<{
+    items?: Array<{
+      body?: { id?: string } | Array<{ id?: string }>;
+    }>;
+  }>;
+  images?: Array<{
+    resource?: string | { '@id'?: string; id?: string };
+  }>;
+  thumbnail?: string | Array<string | { id?: string; '@id'?: string }> | { id?: string; '@id'?: string };
+}
+
+/** Manifest as fetched, in either Presentation version (only its canvases). */
+export interface RawManifest {
+  items?: RawCanvas[];
+  sequences?: Array<{ canvases?: RawCanvas[] }>;
+}
+
+/** URL of a canvas's image: the painting body (Presentation 3), else `images[].resource` (Presentation 2). */
+export function canvasImageUrl(canvas: RawCanvas): string | null {
+  // IIIF Presentation 3.0
+  if (canvas.items) {
+    for (const page of canvas.items) {
+      if (page.items) {
+        for (const annotation of page.items) {
+          if (annotation.body) {
+            const body = annotation.body;
+            if (typeof body === 'object' && 'id' in body) {
+              return body.id as string;
+            }
+            if (Array.isArray(body) && body[0]?.id) {
+              return body[0].id;
+            }
+          }
+        }
+      }
+    }
+  }
+  // IIIF Presentation 2.0
+  if (canvas.images) {
+    for (const image of canvas.images) {
+      if (image.resource) {
+        if (typeof image.resource === 'string') {
+          return image.resource;
+        }
+        if (image.resource['@id']) {
+          return image.resource['@id'];
+        }
+        if (image.resource.id) {
+          return image.resource.id;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** URL of a canvas's thumbnail (string, object or first entry of a list), in either version. */
+export function canvasThumbnailUrl(canvas: RawCanvas): string | null {
+  if (canvas.thumbnail) {
+    if (typeof canvas.thumbnail === 'string') {
+      return canvas.thumbnail;
+    }
+    if (Array.isArray(canvas.thumbnail) && canvas.thumbnail[0]) {
+      const thumb = canvas.thumbnail[0];
+      if (typeof thumb === 'string') {
+        return thumb;
+      }
+      return thumb.id || thumb['@id'] || null;
+    }
+    if (typeof canvas.thumbnail === 'object' && !Array.isArray(canvas.thumbnail)) {
+      return canvas.thumbnail.id || canvas.thumbnail['@id'] || null;
+    }
+  }
+  return null;
+}
+
+/** A canvas that has an image, with its position in its list (for fallback names). */
+export interface CanvasImage {
+  id?: string;
+  label?: LocalizedString | string;
+  index: number;
+  imageUrl: string;
+  thumbnailUrl?: string;
+}
+
+/** Canvases of a manifest that carry an image (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
+export function manifestCanvasImages(manifest: RawManifest | null | undefined): CanvasImage[] {
+  if (!manifest) return [];
+  const out: CanvasImage[] = [];
+  const add = (canvas: RawCanvas, index: number): void => {
+    const imageUrl = canvasImageUrl(canvas);
+    if (!imageUrl) return;
+    out.push({
+      id: canvas.id || canvas['@id'] || undefined,
+      label: canvas.label,
+      index,
+      imageUrl,
+      thumbnailUrl: canvasThumbnailUrl(canvas) || undefined,
+    });
+  };
+  manifest.items?.forEach(add);
+  manifest.sequences?.forEach((sequence) => sequence.canvases?.forEach(add));
+  return out;
+}
