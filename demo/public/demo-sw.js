@@ -13,6 +13,7 @@ const SESSION_TTL_MS = 3_600_000;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener('message', (event) => {
+  if (event.origin !== SCOPE.origin) return;
   if (event.data === 'claim') event.waitUntil(self.clients.claim());
 });
 
