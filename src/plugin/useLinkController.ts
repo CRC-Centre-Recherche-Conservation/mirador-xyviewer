@@ -14,8 +14,8 @@ import { linkNavigationStore } from '../state/linkNavigationStore';
 import { normalizeAnnotationResources } from '../utils/annotationNormalizer';
 import { annotationTitle } from '../utils/annotationTitle';
 import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, type LinkIndex } from '../utils/linkIndex';
-import { annotationBounds, frameBox, panIfOutOfView, unionBox, type Box } from './viewportFraming';
-import { canvasPlacement, viewerOf } from './viewerPlacement';
+import { annotationBounds, frameBox, panIfOutOfView, unionBox, worldBox, type Box } from './viewportFraming';
+import { canvasPlacement, fitWorldBox, viewerOf } from './viewerPlacement';
 
 const HOVER_DEBOUNCE_MS = 50;
 const NAVIGATION_TIMEOUT_MS = 5000;
@@ -134,7 +134,10 @@ export function useLinkController(params: LinkControllerParams): {
       return;
     }
     const union = unionBox(boxes);
-    if (union) p.dispatch(updateViewport(p.windowId, frameBox(union, offset, aspect, 0.1, viewerMaxZoom(p.windowId))));
+    if (!union) return;
+    // Mirador applies a new centre and a new zoom as two moves that drift apart: let the viewer fit the box.
+    if (fitWorldBox(viewerOf(p.windowId)?.viewport, worldBox(union, offset))) return;
+    p.dispatch(updateViewport(p.windowId, frameBox(union, offset, aspect, 0.1, viewerMaxZoom(p.windowId))));
   }, [store]);
 
   const select = useCallback((annotationId: string, panIntoView: boolean) => {

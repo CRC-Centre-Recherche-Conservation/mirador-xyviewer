@@ -21,6 +21,15 @@ interface OSDViewportLike {
   panBy?: (delta: OSDPointLike, immediately?: boolean) => void;
   applyConstraints?: () => void;
   getMaxZoom?: () => number;
+  getBounds?: (current?: boolean) => OSDRectLike;
+  fitBoundsWithConstraints?: (rect: OSDRectLike, immediately?: boolean) => void;
+}
+
+interface OSDRectLike {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface OSDViewerLike {
@@ -115,6 +124,24 @@ export function panByPixels(viewport: OSDViewportLike, dx: number, dy: number): 
     viewport.panBy(viewport.deltaPointsFromPixels(point), true);
   } catch {
     // A viewer that cannot pan is left alone.
+  }
+}
+
+/**
+ * Frames a world rectangle [x, y, w, h] with the viewer's own fit, which pans and zooms as one
+ * move within the zoom limits. False when the viewer cannot do it.
+ */
+export function fitWorldBox(viewport: OSDViewportLike | undefined, box: readonly number[]): boolean {
+  try {
+    if (!viewport?.fitBoundsWithConstraints || !viewport.getBounds) return false;
+    const [x, y, width, height] = box;
+    if (![x, y, width, height].every(Number.isFinite) || !(width > 0) || !(height > 0)) return false;
+    // OpenSeadragon needs its own Rect: clone the prototype of a real one.
+    const rect = Object.assign(Object.create(Object.getPrototypeOf(viewport.getBounds(true))), { x, y, width, height, degrees: 0 });
+    viewport.fitBoundsWithConstraints(rect, false);
+    return true;
+  } catch {
+    return false;
   }
 }
 

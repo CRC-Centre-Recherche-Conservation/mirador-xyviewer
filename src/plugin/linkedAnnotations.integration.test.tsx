@@ -20,6 +20,8 @@ const osd = vi.hoisted(() => ({
   ref: undefined as unknown,
   /** Canvases of the mocked world; undefined accepts any canvas. */
   canvasIds: undefined as string[] | undefined,
+  /** When set, the viewer has OpenSeadragon's own fit and reports the rects it is given. */
+  fit: undefined as ((rect: { x: number; y: number; width: number; height: number }) => void) | undefined,
 }));
 
 vi.mock('mirador', () => ({
@@ -36,6 +38,10 @@ vi.mock('mirador', () => ({
           },
         };
         return osd.ref;
+      }
+      if (osd.fit) {
+        const viewport = { getMaxZoom: () => osd.maxZoom, getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }), fitBoundsWithConstraints: osd.fit };
+        return { current: { canvas: document.createElement('div'), viewport } };
       }
       return osd.maxZoom === undefined ? undefined : { current: { canvas: document.createElement('div'), viewport: { getMaxZoom: () => osd.maxZoom } } };
     },
@@ -174,6 +180,7 @@ afterEach(() => {
   osd.canvas = undefined;
   osd.ref = undefined;
   osd.canvasIds = undefined;
+  osd.fit = undefined;
   vi.useRealTimers();
 });
 
@@ -324,6 +331,22 @@ describe('linked rows', () => {
     expect(view.payload.x).toBeGreaterThan(1);
     expect(view.payload.y).toBeGreaterThan(1);
     expect(selected(actions)).toHaveLength(before);
+  });
+});
+
+describe("framing through the viewer's own fit", () => {
+  it('"Show all" hands the padded zone to the viewer instead of an x / y / zoom update', () => {
+    osd.fit = vi.fn();
+    const { actions } = setup();
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(actions.some((a) => a.type === 'test/UPDATE_VIEWPORT')).toBe(false);
+    const rect = (osd.fit as ReturnType<typeof vi.fn>).mock.calls[0][0] as { x: number; y: number; width: number; height: number };
+    // World pixels around the zones, margin included.
+    expect(rect.width).toBeGreaterThan(100);
+    expect(rect.x).toBeGreaterThan(500);
+    expect(rect.x + rect.width).toBeLessThan(3000);
+    expect(rect.y + rect.height).toBeLessThan(4000);
   });
 });
 

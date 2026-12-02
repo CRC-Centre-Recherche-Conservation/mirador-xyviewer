@@ -64,6 +64,17 @@ export interface ViewportState {
   zoom: number;
 }
 
+/** `box` in world pixels, widened by `margin` (fraction of its size) on each side. */
+export function worldBox(box: Box, offset: WorldOffset, margin = 0.1): Box {
+  const k = offset.scale ?? 1;
+  return [
+    offset.x + (box[0] - box[2] * margin) * k,
+    offset.y + (box[1] - box[3] * margin) * k,
+    box[2] * k * (1 + 2 * margin),
+    box[3] * k * (1 + 2 * margin),
+  ];
+}
+
 /**
  * Viewport that shows `box` with `margin` (fraction of its size) on each side. The zoom is
  * capped at `maxZoom` so the viewer does not re-clamp it and shift the centre.

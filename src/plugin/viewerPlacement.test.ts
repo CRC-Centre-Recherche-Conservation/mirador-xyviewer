@@ -6,7 +6,7 @@ vi.mock('mirador', () => ({
   getCurrentCanvasWorld: () => world.current,
 }));
 
-import { canvasPlacement } from './viewerPlacement';
+import { canvasPlacement, fitWorldBox } from './viewerPlacement';
 
 afterEach(() => {
   world.current = undefined;
@@ -21,6 +21,46 @@ const bookWorld = (extra: object = {}) => ({
   ],
   canvasToWorldCoordinates: (id: string) => (id === 'b' ? [2000, 0, 2000, 3000] : [0, 0, 2000, 3000]),
   ...extra,
+});
+
+describe('fitWorldBox', () => {
+  class Rect {
+    x = 0;
+    y = 0;
+    width = 1;
+    height = 1;
+    degrees = 0;
+    getCenter() {
+      return { x: this.x + this.width / 2, y: this.y + this.height / 2 };
+    }
+  }
+  const viewport = () => {
+    const fitBoundsWithConstraints = vi.fn();
+    return { fitBoundsWithConstraints, getBounds: () => new Rect(), viewportToViewerElementCoordinates: (p: { x: number; y: number }) => p };
+  };
+
+  it("frames the box through the viewer's own fit, with a real OpenSeadragon rect", () => {
+    const v = viewport();
+    expect(fitWorldBox(v, [100, 200, 300, 400])).toBe(true);
+    const [rect, immediately] = v.fitBoundsWithConstraints.mock.calls[0] as [Rect, boolean];
+    expect(rect).toBeInstanceOf(Rect);
+    expect(rect).toMatchObject({ x: 100, y: 200, width: 300, height: 400, degrees: 0 });
+    expect(rect.getCenter()).toEqual({ x: 250, y: 400 });
+    expect(immediately).toBe(false);
+  });
+
+  it('declines without the viewer API, for an empty box, or when the viewer throws', () => {
+    expect(fitWorldBox(undefined, [0, 0, 10, 10])).toBe(false);
+    expect(fitWorldBox({ viewportToViewerElementCoordinates: (p) => p }, [0, 0, 10, 10])).toBe(false);
+    const v = viewport();
+    expect(fitWorldBox(v, [0, 0, 0, 10])).toBe(false);
+    expect(fitWorldBox(v, [0, 0, NaN, 10])).toBe(false);
+    expect(v.fitBoundsWithConstraints).not.toHaveBeenCalled();
+    v.fitBoundsWithConstraints.mockImplementation(() => {
+      throw new Error('destroyed');
+    });
+    expect(fitWorldBox(v, [0, 0, 10, 10])).toBe(false);
+  });
 });
 
 describe('canvasPlacement', () => {

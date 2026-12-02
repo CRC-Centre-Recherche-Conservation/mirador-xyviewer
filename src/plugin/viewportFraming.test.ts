@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { annotationBounds, frameBox, panIfOutOfView, unionBox } from './viewportFraming';
+import { annotationBounds, frameBox, panIfOutOfView, unionBox, worldBox } from './viewportFraming';
 import type { IIIFAnnotation } from '../types/iiif';
 
 const ann = (target: unknown) => ({ id: 'a', type: 'Annotation', body: [], target }) as unknown as IIIFAnnotation;
@@ -78,5 +78,12 @@ describe('framing', () => {
     const moved = panIfOutOfView([2990, 2990, 20, 20], at, { x: 0, y: 0, zoom: 0.0005 }, 1);
     expect(moved?.x).toBeCloseTo(3500);
     expect(moved?.y).toBeCloseTo(1500);
+  });
+});
+
+describe('worldBox', () => {
+  it('widens the box by the margin and places it in the world, scale included', () => {
+    expect(worldBox([100, 200, 300, 400], { x: 0, y: 0 })).toEqual([70, 160, 360, 480]);
+    expect(worldBox([100, 200, 300, 400], { x: 1000, y: 10, scale: 0.5 }, 0)).toEqual([1050, 110, 150, 200]);
   });
 });
