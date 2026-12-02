@@ -10,6 +10,7 @@ import {
   mapStateToProps,
   metadataFiltersPlugin,
 } from './MetadataFiltersPlugin';
+import type { MiradorState } from '../types/mirador';
 import {
   miradorState,
   datasetAnnotation,
@@ -121,5 +122,42 @@ describe('mapStateToProps extendFiltersToLinked', () => {
       ).extendFiltersToLinked;
     expect(run(undefined)).toBe(true);
     expect(run(false)).toBe(false);
+  });
+});
+
+describe('mapStateToProps filter scopes', () => {
+  const page = (id: string) => ({
+    type: 'AnnotationPage',
+    items: [{ id, type: 'Annotation', metadata: [{ label: { en: ['Type'] }, value: { en: ['a'] } }] }],
+  });
+  const bookState = (): MiradorState => ({
+    windows: { w: { id: 'w', manifestId: 'm', canvasId: 'A', visibleCanvases: ['A', 'B'] } },
+    manifests: {
+      m: { id: 'm', json: { items: [{ id: 'A', type: 'Canvas' }, { id: 'B', type: 'Canvas', label: { en: ['Verso'] } }] } },
+    },
+    annotations: { B: { r: { json: page('b1') } } },
+    config: {},
+    workspace: {},
+  });
+
+  it('lists one scope per visible canvas, with resources and manifest label', () => {
+    const props = mapStateToProps(bookState(), { windowId: 'w' });
+    expect(props.canvasId).toBe('A');
+    expect(props.filterScopes!.map((s) => s.canvasId)).toEqual(['A', 'B']);
+    expect(Object.keys(props.filterScopes![0].annotationResources)).toEqual([]);
+    expect(Object.keys(props.filterScopes![1].annotationResources)).toEqual(['b1']);
+    expect(props.filterScopes![1].label).toEqual({ en: ['Verso'] });
+  });
+
+  it('returns the same array while the inputs are unchanged', () => {
+    const state = bookState();
+    const a = mapStateToProps(state, { windowId: 'w' }).filterScopes;
+    const b = mapStateToProps({ ...state, config: { language: 'fr' } }, { windowId: 'w' }).filterScopes;
+    expect(b).toBe(a);
+  });
+
+  it('returns one scope for canvasId in single view', () => {
+    const props = mapStateToProps(miradorState, { windowId: 'window-1' });
+    expect(props.filterScopes!.map((s) => s.canvasId)).toEqual(['canvas-1']);
   });
 });

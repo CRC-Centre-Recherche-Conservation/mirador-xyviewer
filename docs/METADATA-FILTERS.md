@@ -43,9 +43,11 @@ A filter button appears on the bottom-right of the OpenSeadragon viewer when ann
 - **Orange button**: Filters active, some annotations hidden
 - **Badge**: Shows the number of hidden annotations
 
+The button and panel cover every canvas the window shows: in book view, both pages. The button is enabled when at least one of them has filters, the badge and the "hidden" chip count the annotations hidden on all of them, and Reset clears them all.
+
 ### Filter Panel
 
-Clicking the filter button opens a draggable/resizable panel with:
+Clicking the filter button opens a draggable/resizable panel (one section per canvas with filters, each under a caption with the canvas label when the window shows two) with:
 
 1. **Header**: Title, hidden count, reset button, close button
 2. **Groups**: terms of the annotation bodies first (one group per purpose in the order of the cards: Classified as, Identified as, Assessment, Description, Tags; Description splits into sub-groups such as Colour or Layer), a thin rule, then one group per metadata label, alphabetical. A group header has a **master checkbox** (checked, indeterminate or empty), the group name, `2 of 5` when only part of its values is selected, and a chevron. Groups unfold at load while the running total of values stays within 12; the rest start collapsed.
