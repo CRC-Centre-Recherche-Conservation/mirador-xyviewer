@@ -263,3 +263,52 @@ describe('readContentStateFile', () => {
     })).rejects.toThrow(/not allowed/);
   });
 });
+
+describe('resolveContentState: places inside a manifest', () => {
+  const RANGE = `${HOST}/range/ch5`;
+  const rangeState = { id: RANGE, type: 'Range', partOf: [{ id: MANIFEST, type: 'Manifest' }] };
+  const manifestWith = (structures: unknown) => ({ id: MANIFEST, type: 'Manifest', items: [], structures });
+  const locate = async (structures: unknown) =>
+    (await resolveContentState({ kind: 'json', json: rangeState }, { fetchJson: async () => manifestWith(structures) })).targets[0];
+
+  it.each<[string, unknown]>([
+    ['v3 canvas', [{ id: RANGE, type: 'Range', items: [{ id: CANVAS_B, type: 'Canvas' }] }]],
+    ['v3 SpecificResource', [{ id: RANGE, type: 'Range', items: [{ type: 'SpecificResource', source: CANVAS_B }] }]],
+    ['v3 nested', [{ id: `${HOST}/top`, type: 'Range', items: [{ id: RANGE, type: 'Range', items: [{ id: CANVAS_B, type: 'Canvas' }] }] }]],
+    ['v2 canvases', [{ '@id': RANGE, '@type': 'sc:Range', canvases: [CANVAS_B] }]],
+    ['v2 child range', [
+      { '@id': RANGE, '@type': 'sc:Range', ranges: [`${HOST}/child`] },
+      { '@id': `${HOST}/child`, '@type': 'sc:Range', canvases: [`${CANVAS_B}#xywh=0,0,5,5`] },
+    ]],
+  ])('opens the first canvas of a Range (%s)', async (_name, structures) => {
+    expect(await locate(structures)).toMatchObject({ rangeId: RANGE, canvasId: CANVAS_B, manifestId: MANIFEST });
+  });
+
+  it('warns when the Range is not found, even with a cycle', async () => {
+    const cyclic = [{ '@id': RANGE, '@type': 'sc:Range', ranges: [RANGE] }];
+    const r = await resolveContentState({ kind: 'json', json: rangeState }, { fetchJson: async () => manifestWith(cyclic) });
+    expect(r.targets[0].canvasId).toBeUndefined();
+    expect(r.warnings.join()).toMatch(/section/);
+  });
+
+  it('keeps the canvas and region when the URI returns the whole manifest', async () => {
+    const doc = { id: MANIFEST, type: 'Manifest', items: [{ id: CANVAS_A, type: 'Canvas' }] };
+    const get = async (id: string) =>
+      (await resolveContentState({ kind: 'json', json: { id, type: 'Canvas' } }, { fetchJson: async () => doc })).targets[0];
+    expect(await get(`${CANVAS_A}#xywh=1,2,3,4`)).toMatchObject({
+      manifestId: MANIFEST, canvasId: CANVAS_A, region: { x: 1, y: 2, width: 3, height: 4 },
+    });
+    expect((await get(`${HOST}/unknown`)).canvasId).toBeUndefined();
+  });
+
+  it('opens a manifest over 1 MB, up to maxBytes', async () => {
+    const doc = { id: MANIFEST, type: 'Manifest', items: [], summary: 'x'.repeat(CONTENT_STATE_MAX_BYTES + 1) };
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(doc));
+    try {
+      expect((await resolveContentState(MANIFEST)).targets[0].manifestId).toBe(MANIFEST);
+      expect((await resolveContentState(MANIFEST, { maxBytes: 1000 })).targets).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

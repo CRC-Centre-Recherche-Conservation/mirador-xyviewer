@@ -580,6 +580,12 @@ function firstCanvasIn(items: unknown, depth = 0): string | undefined {
     if (typeOf(item) === 'Canvas') {
       const sp = splitId(idOf(item));
       if (sp) return sp.id;
+    } else if (isObject(item) && typeOf(item) === 'SpecificResource') {
+      // A part of a canvas; `source` may be the canvas or its id.
+      const source = item.source;
+      if (typeof source !== 'string' && typeOf(source) !== undefined && typeOf(source) !== 'Canvas') continue;
+      const sp = splitId(idOf(source));
+      if (sp) return sp.id;
     } else if (isObject(item)) {
       const nested = firstCanvasIn(item.items, depth + 1);
       if (nested) return nested;
@@ -713,6 +719,60 @@ export function dedupeTargets<T extends ContentStateDraft>(targets: T[]): T[] {
     if (out.length >= CONTENT_STATE_MAX_TARGETS) break;
   }
   return out;
+}
+
+const MAX_RANGE_DEPTH = 10;
+
+/** Whether a manifest document (v2 or v3) lists this canvas. */
+export function manifestHasCanvas(doc: unknown, canvasId: string): boolean {
+  if (!isObject(doc)) return false;
+  const lists = [doc.items, ...toArray(doc.sequences).map((s) => (isObject(s) ? s.canvases : undefined))];
+  return lists.some((list) => toArray(list).some((c) => idOf(c) === canvasId));
+}
+
+/** First canvas of a Range, read from its manifest document (v3 nested, v2 flat ranges). */
+export function firstCanvasOfRange(doc: unknown, rangeId: string): string | undefined {
+  if (!isObject(doc)) return undefined;
+  const ranges = new Map<string, Record<string, unknown>>();
+  const index = (nodes: unknown, depth: number): void => {
+    if (depth > MAX_RANGE_DEPTH) return;
+    for (const node of toArray(nodes)) {
+      if (!isObject(node) || typeOf(node) !== 'Range') continue;
+      const id = idOf(node);
+      // A bare reference must not replace the full Range.
+      const full = node.items !== undefined || node.canvases !== undefined || node.ranges !== undefined ||
+        node.members !== undefined || node.start !== undefined || node.startCanvas !== undefined;
+      if (id && full && !ranges.has(id)) ranges.set(id, node);
+      index(node.items, depth + 1);
+    }
+  };
+  index(doc.structures, 0);
+
+  const visited = new Set<string>();
+  const firstOf = (id: string): string | undefined => {
+    if (visited.has(id)) return undefined;
+    visited.add(id);
+    const range = ranges.get(id);
+    if (!range) return undefined;
+    const start = firstCanvasIn([range.start]) ?? splitId(idOf(range.startCanvas))?.id;
+    if (start) return start;
+    for (const item of [...toArray(range.items), ...toArray(range.members)]) {
+      const itemId = idOf(item);
+      const found = typeOf(item) === 'Range' && itemId ? firstOf(itemId) : firstCanvasIn([item]);
+      if (found) return found;
+    }
+    for (const canvas of toArray(range.canvases)) {
+      const sp = splitId(idOf(canvas));
+      if (sp) return sp.id;
+    }
+    for (const child of toArray(range.ranges)) {
+      const childId = idOf(child);
+      const found = childId ? firstOf(childId) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return firstOf(rangeId);
 }
 
 /** Container a dereferenced Canvas/Range document says it belongs to. */

@@ -10,6 +10,8 @@ import {
   CONTENT_STATE_MAX_BYTES,
   dedupeTargets,
   extractContentStateTargets,
+  firstCanvasOfRange,
+  manifestHasCanvas,
   parseContentStateInput,
   partOfFromDocument,
 } from '../utils/contentState';
@@ -44,11 +46,14 @@ export interface ResolveContentStateOptions {
   maxFetches?: number;
   /** Veto for every URI fetched (e.g. a private-network blocklist). Ignored with a custom `fetchJson`. */
   isAllowedUrl?: (url: string) => boolean;
+  /** Size cap of each fetched document. Default 20 MB (manifests can be large). Ignored with a custom `fetchJson`. */
+  maxBytes?: number;
   /** Accept content-state-encoded text when `input` is a string. Default true. */
   allowEncoded?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_DOCUMENT_MAX_BYTES = 20_000_000;
 const DEFAULT_MAX_DEPTH = 3;
 const DEFAULT_MAX_FETCHES = 10;
 
@@ -216,10 +221,33 @@ async function complete(
       if (!merged.manifestId && !merged.collectionId) Object.assign(merged, container);
       // The selector or fragment of the original reference applies to its own canvas.
       if (target.region && !merged.region && merged.canvasId === followId) merged.region = target.region;
+      // The URI answered with the whole manifest: keep the place the reference asked for.
+      if (merged.manifestId && !merged.canvasId && !merged.rangeId && merged.manifestJson === doc) {
+        if (target.rangeId) merged.rangeId = target.rangeId;
+        if (target.canvasId && manifestHasCanvas(doc, target.canvasId)) {
+          merged.canvasId = target.canvasId;
+          if (target.region) merged.region = target.region;
+        }
+      }
       out.push(merged);
     }
   }
   return out;
+}
+
+/** Give a Range target its first canvas, read from the manifest when it does not embed it. */
+async function locateRange(target: ContentStateTarget, walk: Walk): Promise<ContentStateTarget> {
+  const { rangeId, manifestId, canvasId } = target;
+  if (!rangeId || !manifestId || canvasId) return target;
+  let found: string | undefined;
+  try {
+    found = firstCanvasOfRange(target.manifestJson ?? (await fetchOnce(manifestId, walk)), rangeId);
+  } catch (e) {
+    logFailure('manifest of a content state range could not be loaded', { url: manifestId, error: e });
+  }
+  if (found) return { ...target, canvasId: found };
+  walk.warnings.push('The section could not be located: showing the start of the document.');
+  return target;
 }
 
 const TOO_MANY_REQUESTS = 'Too many references: stopped following URIs.';
@@ -248,7 +276,10 @@ export async function resolveContentState(
   const walk: Walk = {
     fetchJson:
       options.fetchJson ??
-      ((uri) => fetchContentStateJson(uri, { isAllowedUrl: options.isAllowedUrl })),
+      ((uri) => fetchContentStateJson(uri, {
+          isAllowedUrl: options.isAllowedUrl,
+          maxBytes: options.maxBytes ?? DEFAULT_DOCUMENT_MAX_BYTES,
+        })),
     maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH,
     budget: options.maxFetches ?? DEFAULT_MAX_FETCHES,
     cache: new Map(),
@@ -264,9 +295,11 @@ export async function resolveContentState(
     warnings.push(...extracted.warnings);
     // The input URI itself is not counted against the depth limit.
     const completed = await complete(extracted.targets, walk, classified.kind === 'uri' ? -1 : 0, new Set());
-    const targets = dedupeTargets(
+    const usable = dedupeTargets(
       completed.filter((t) => t.manifestId || t.collectionId || t.canvasId || t.rangeId)
     );
+    const targets: ContentStateTarget[] = [];
+    for (const t of usable) targets.push(await locateRange(t, walk));
     if (!targets.length) warnings.push('The content state does not point to anything that can be opened.');
     return { targets, warnings };
   } catch {

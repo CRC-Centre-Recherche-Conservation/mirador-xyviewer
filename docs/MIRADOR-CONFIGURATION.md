@@ -169,7 +169,7 @@ Options:
 - `'mirador2'` - Mirador 2 compatible rules
 - `'noHtml'` - Strip all markup, keep text only
 
-The plugin honours this setting for plain annotations and `text/html` bodies (rendered through Mirador's `SanitizedHtml`). `text/plain` bodies are always shown as literal text.
+The plugin honours this setting for plain annotations and `text/html` bodies (rendered through Mirador's `SanitizedHtml`). `text/plain` bodies are always shown as literal text. A body with no `format` is sanitized the same way when it contains markup.
 
 ### Workspace Settings
 
@@ -696,7 +696,9 @@ if the manifest is not reachable by URL. It then bypasses request postprocessors
 
 - Only `http(s)` URIs are accepted; `javascript:`, `data:`, `file:` and others are rejected, in
   inputs and in every `id` of a content state.
-- Fetches use `credentials: 'omit'`, a 10 s timeout and a 1 MB cap (`CONTENT_STATE_MAX_BYTES`),
+- Fetches use `credentials: 'omit'`, a 10 s timeout and a size cap (20 MB per document in
+  `resolveContentState`, option `maxBytes`; `fetchContentStateJson` alone, pasted text and local
+  files keep 1 MB, `CONTENT_STATE_MAX_BYTES`),
   follow at most 3 nested references with loop detection, and make at most 10 requests per
   resolution (`maxFetches`), so a crafted link cannot fan out.
 - Pass `isAllowedUrl` to `resolveContentState` (or `fetchContentStateJson`) to veto addresses,
