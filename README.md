@@ -31,7 +31,7 @@ A Mirador 4 plugin for visualizing physicochemical analysis data in IIIF format.
 
 ## Reader language
 
-Labels, metadata and `TextualBody` variants that differ only by language are shown in
+Labels, metadata and `TextualBody` variants that differ only by language (same explicit `purpose` and format) are shown in
 one language, following IIIF Presentation 3 §4.4. Preference order: Mirador's
 `language` config (also the language switcher), then the browser's `navigator.languages`,
 then values tagged `none` / `@none`, then the first available language. Regional

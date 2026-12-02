@@ -412,7 +412,7 @@ An annotation whose `motivation` contains `classifying` or `identifying` (the bo
 
 | Body | Shown as |
 |---|---|
-| `TextualBody` with purpose `describing`, `commenting` or none | The text, in the reader's language (`language` variants and `Choice` are resolved) |
+| `TextualBody` with purpose `describing`, `commenting` or none | The text, in the reader's language (`language` variants with an explicit `purpose`, and `Choice`, are resolved) |
 | `SpecificResource` `classifying` / `identifying` | "Classified as" / "Identified as" chips |
 | `SpecificResource` `assessing` | "Assessment" chips |
 | `SpecificResource` `describing` | "Description" chips |

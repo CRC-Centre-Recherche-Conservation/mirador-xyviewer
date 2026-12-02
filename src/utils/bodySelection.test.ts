@@ -38,11 +38,17 @@ describe('selectLanguageVariants', () => {
     expect(selectLanguageVariants(bodies, ['__proto__'])).toEqual([bodies[0]]);
   });
 
-  it.each([
-    ['v3', () => v3Bodies],
-    ['v2', v2Bodies],
-  ])('keeps only the reader language (%s)', (_name, make) => {
-    const bodies = make();
+  it('keeps texts in different languages when no purpose says they are the same text', () => {
+    const bodies: AnnotationBody[] = [
+      { type: 'TextualBody', value: 'Incipit', language: 'la' },
+      { type: 'TextualBody', value: 'Commentaire', language: 'fr' },
+    ];
+    expect(selectLanguageVariants(bodies, ['fr'])).toEqual(bodies);
+    expect(selectLanguageVariants(v2Bodies(), ['fr'])).toHaveLength(2);
+  });
+
+  it('keeps only the reader language', () => {
+    const bodies = v3Bodies;
     expect(bodies).toHaveLength(2);
     const fr = selectLanguageVariants(bodies, ['fr', 'none']);
     expect(fr.map((b) => (b as { value: string }).value)).toEqual(['Blanc de plomb']);

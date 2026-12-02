@@ -7,9 +7,10 @@ import { isTextualBody, stringPurposes, stringLanguages } from '../types/iiif';
 import { pickLanguageKey } from './localization';
 
 /**
- * Among TextualBodies that differ only by language (same type, purpose and format),
- * keep the reader's language (IIIF §4.4 / W3C `language`). Bodies without a
- * language, bodies that are alone in their group and non-textual bodies are kept;
+ * Among TextualBodies that differ only by language (same type, format and explicit
+ * purpose), keep the reader's language (IIIF §4.4 / W3C `language`). Without a purpose,
+ * two languages may be two texts (a transcription and a comment). Bodies without a
+ * purpose or a language, bodies that are alone in their group and non-textual bodies are kept;
  * order is preserved.
  * @internal Not part of the public API.
  */
@@ -22,7 +23,7 @@ export function selectLanguageVariants(
     JSON.stringify([b.type, stringPurposes(b).sort(), b.format ?? '']);
   // Only a single string `language` tags a TextualBody variant; other shapes are left alone.
   const langOf = (b: AnnotationBody): string | undefined =>
-    isTextualBody(b) && typeof b.language === 'string' && b.language ? b.language : undefined;
+    isTextualBody(b) && stringPurposes(b).length > 0 && typeof b.language === 'string' && b.language ? b.language : undefined;
 
   for (const b of bodies) {
     const lang = langOf(b);
