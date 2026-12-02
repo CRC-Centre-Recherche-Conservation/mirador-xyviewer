@@ -3,12 +3,13 @@
  * Case 3: Renders static text content from annotations
  *
  * - text/plain: rendered as a React text child (escaped by React)
- * - text/html: sanitized by Mirador's SanitizedHtml with the configured rule set
+ * - text/html, or markup without a declared format: sanitized by Mirador's SanitizedHtml with the configured rule set
  */
 
 import React from 'react';
 import { SanitizedHtml } from 'mirador';
 import { Box, Typography } from '@mui/material';
+import { looksLikeMarkup } from '../utils/security';
 import type { TextualBody as TextualBodyType } from '../types/iiif';
 
 export interface TextualBodyProps {
@@ -19,7 +20,9 @@ export interface TextualBodyProps {
 }
 
 export const TextualBody: React.FC<TextualBodyProps> = ({ body, ruleSet = 'iiif' }) => {
-  const isHtmlFormat = body.format === 'text/html';
+  const isHtmlFormat =
+    body.format === 'text/html' ||
+    (!body.format && typeof body.value === 'string' && looksLikeMarkup(body.value));
 
   if (isHtmlFormat) {
     return (

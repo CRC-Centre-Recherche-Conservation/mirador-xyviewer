@@ -33,9 +33,16 @@ describe('TextualBody', () => {
 
     it('shows markup as text and creates no elements', () => {
       const value = 'Hello <script>alert(1)</script> world';
-      const { container } = render(<TextualBody body={body({ value })} />);
+      const { container } = render(<TextualBody body={body({ value, format: 'text/plain' })} />);
       expect(container.querySelector('script')).toBeNull();
       expect(container.textContent).toBe(value);
+    });
+
+    it('sanitizes markup when no format is declared, and keeps prose literal', () => {
+      const html = render(<TextualBody body={body({ value: '<p>Red <b>ochre</b></p><script>x</script>' })} />);
+      expect(html.container.textContent).toBe('Red ochre');
+      const prose = render(<TextualBody body={body({ value: 'a < b\nc > d' })} />);
+      expect(prose.container.textContent).toBe('a < b\nc > d');
     });
 
     it('applies the language attribute', () => {
