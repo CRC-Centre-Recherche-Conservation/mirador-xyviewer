@@ -115,7 +115,7 @@ function linksOf(resource: IIIFAnnotation): string[] {
 }
 
 /** The canvas an annotation targets (no fragment), undefined when its target does not name one. */
-function targetCanvasId(resource: IIIFAnnotation): string | undefined {
+export function targetCanvasId(resource: IIIFAnnotation): string | undefined {
   const first = [resource.target].flat()[0] as unknown;
   const idOf = (v: unknown): string | undefined =>
     typeof v === 'string' ? v : isObject(v) && typeof v.id === 'string' ? v.id : undefined;

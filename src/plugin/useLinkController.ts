@@ -13,7 +13,7 @@ import type { LinkContextValue, LinkTarget } from '../components/LinkContext';
 import { linkNavigationStore } from '../state/linkNavigationStore';
 import { normalizeAnnotationResources } from '../utils/annotationNormalizer';
 import { annotationTitle } from '../utils/annotationTitle';
-import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, type LinkIndex } from '../utils/linkIndex';
+import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, targetCanvasId, type LinkIndex } from '../utils/linkIndex';
 import { annotationBounds, frameBox, panIfOutOfView, unionBox, worldBox, type Box } from './viewportFraming';
 import { canvasPlacement, fitWorldBox, viewerOf } from './viewerPlacement';
 
@@ -111,10 +111,14 @@ export function useLinkController(params: LinkControllerParams): {
     return annotationTitle(index.entries.get(baseAnnotationId(annotationId))?.resource, prefs);
   }, []);
 
-  // Canvas an annotation's zone is on: its own target when the index knows it, else the panel's.
+  // Canvas an annotation's zone is on: its own target when that is a canvas of the manifest, else the panel's.
   const zoneCanvas = useCallback((annotationId: string): string | undefined => {
     const p = latest.current;
-    return p.index.entries.get(baseAnnotationId(annotationId))?.canvasId ?? p.canvasId;
+    const resource = p.annotationResources[annotationId];
+    // Not listed here: the index knows the canvas (one per annotation, so only as a last resort).
+    if (!resource) return p.index.entries.get(baseAnnotationId(annotationId))?.canvasId ?? p.canvasId;
+    const own = targetCanvasId(resource);
+    return own && p.index.canvases.some((c) => c.id === own) ? own : p.canvasId;
   }, []);
 
   const frame = useCallback((boxes: Box[], pan: boolean, canvasId: string | undefined) => {
