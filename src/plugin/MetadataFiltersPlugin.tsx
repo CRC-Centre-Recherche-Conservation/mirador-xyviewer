@@ -22,6 +22,7 @@ import { containPlugin } from './containPlugin';
 import { asPropertyGroupOf } from '../utils/termFacets';
 import { metadataFilterOverlayPlugin } from './MetadataFilterOverlayPlugin';
 import { metadataFilterCountPlugin } from './MetadataFilterCountPlugin';
+import { forgetClosedWindows } from './overlayChain';
 
 /** One canvas the window shows: what its filters are built from. */
 export interface FilterScope {
@@ -458,6 +459,7 @@ function filterScopesOf(state: MiradorState, windowId: string, canvasId: string 
   const resources = ids.map((id) => normalizeAnnotationResources(state.annotations?.[id]));
   const labels = ids.map((id) => info.find((c) => c.id === id)?.label);
 
+  forgetClosedWindows(scopeMemo, state);
   const prev = scopeMemo.get(windowId);
   const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   if (prev && same(prev.ids, ids) && same(prev.resources, resources) && same(prev.labels, labels)) return prev.scopes;
