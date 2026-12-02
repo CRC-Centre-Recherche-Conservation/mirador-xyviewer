@@ -92,6 +92,25 @@ describe('LocalizedLinksPluginComponent', () => {
     expect(screen.queryByText('https://x.org/en')).toBeNull();
     expect(screen.getByText('https://x.org/fr')).toBeTruthy();
   });
+  it('reaches the target through two nested wrap levels, without a stray targetProps', () => {
+    const hiddenLinkIds = mapStateToProps(state('fr'), own).hiddenLinkIds;
+    type P = { targetProps: Record<string, unknown>; TargetComponent: React.ComponentType<Record<string, unknown>>; children?: React.ReactNode };
+    // Built like Mirador's withPlugins: each level carries its own copy of the props.
+    const Passthrough = ({ targetProps: tp, TargetComponent, children }: P) => <>{children ?? <TargetComponent {...tp} />}</>;
+    const Spy = (props: Record<string, unknown>) => {
+      expect('targetProps' in props).toBe(false);
+      return <Target {...(props as unknown as React.ComponentProps<typeof Target>)} />;
+    };
+    render(
+      <LocalizedLinksPluginComponent targetProps={targetProps} TargetComponent={Spy as never} hiddenLinkIds={hiddenLinkIds}>
+        <Passthrough targetProps={targetProps} {...targetProps} TargetComponent={Spy as never}>
+          <Passthrough targetProps={targetProps} {...targetProps} TargetComponent={Spy as never} />
+        </Passthrough>
+      </LocalizedLinksPluginComponent>,
+    );
+    expect(screen.queryByText('https://x.org/en')).toBeNull();
+    expect(screen.getByText('https://x.org/fr')).toBeTruthy();
+  });
   it('declares a wrap of ManifestRelatedLinks', () => {
     expect(localizedLinksPlugin).toMatchObject({ target: 'ManifestRelatedLinks', mode: 'wrap' });
   });

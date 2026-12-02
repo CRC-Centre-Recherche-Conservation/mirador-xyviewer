@@ -5,10 +5,9 @@
 
 import type { AnnotationBody, LocalizedString, SpecificResourceBody } from '../types/iiif';
 import {
-  isChoiceBody,
   isCompositeBody,
-  isIndependentsBody,
-  isListBody,
+  isItemsBody,
+  MAX_BODY_DEPTH,
   isSpecificResourceBody,
   srLabel,
   srSourceId,
@@ -29,7 +28,6 @@ export interface BodyFacet {
   label: string;
 }
 
-const MAX_DEPTH = 4;
 /** Facets read per annotation: remote JSON is untrusted. */
 const MAX_FACETS = 500;
 
@@ -98,9 +96,9 @@ export function extractBodyFacets(body: unknown, prefs: string[], propertyGroupO
           uri,
           label: getLocalizedString(srLabel(b), prefs) || lastSegment(uri),
         });
-      } else if (depth < MAX_DEPTH) {
+      } else if (depth < MAX_BODY_DEPTH) {
         if (isCompositeBody(b)) walk(b.items, depth + 1, getLocalizedString(b.label, prefs) || group);
-        else if (isChoiceBody(b) || isListBody(b) || isIndependentsBody(b)) walk(b.items, depth + 1, group);
+        else if (isItemsBody(b)) walk(b.items, depth + 1, group);
       }
     }
   }

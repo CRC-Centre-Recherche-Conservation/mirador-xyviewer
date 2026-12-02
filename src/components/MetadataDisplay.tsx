@@ -10,7 +10,7 @@ import type { MetadataEntry, LocalizedString, SeeAlsoEntry } from '../types/iiif
 import { getLocalizedString, getLocalizedStrings } from '../utils/localization';
 import { useLanguagePreferences } from '../utils/LanguageContext';
 import { isValidUrl, looksLikeMarkup } from '../utils/security';
-import { filterLinksByLanguage } from '../utils/linkLanguage';
+import { collectResourceLinks } from '../utils/resourceLinks';
 import { parseValueWithUrl } from '../state/filtersStore';
 
 export interface MetadataDisplayProps {
@@ -40,47 +40,6 @@ export interface MetadataDisplayProps {
 
 /** Upper bound on rendered values per entry (hostile or huge arrays). */
 const MAX_METADATA_VALUES = 50;
-
-/** Plain URL of a link entry, or '' when it has none. */
-function entryUrl(item: SeeAlsoEntry): string {
-  if (typeof item?.id === 'string') return item.id;
-  if (item?.id && typeof item.id === 'object' && item.id.url) return item.id.url;
-  return '';
-}
-
-/** homepage, rendering, seeAlso merged in that order: valid URLs only, first occurrence of a URL wins, hidden ids dropped. */
-function collectLinks(
-  lists: Array<SeeAlsoEntry | SeeAlsoEntry[] | undefined>,
-  hidden?: ReadonlySet<string>,
-  prefs?: string[]
-): Array<{ item: SeeAlsoEntry; url: string }> {
-  const seen = new Set<string>();
-  const out: Array<{ item: SeeAlsoEntry; url: string }> = [];
-  for (const list of lists) {
-    const entries = list ? (Array.isArray(list) ? list : [list]) : [];
-    const usable: Array<{ item: SeeAlsoEntry; url: string }> = [];
-    for (const item of entries) {
-      if (!item || typeof item !== 'object') continue;
-      const url = entryUrl(item);
-      if (!url || !isValidUrl(url)) {
-        console.warn('Linked resource entry has no valid URL.', item);
-        continue;
-      }
-      if (hidden?.size && hidden.has(url)) continue;
-      usable.push({ item, url });
-    }
-    // IIIF §3.3.1: entries may declare `language`; keep those written for the reader. Done after the
-    // drops above, so a hidden or invalid link never decides which language is kept.
-    const kept = prefs ? new Set<unknown>(filterLinksByLanguage(usable.map((u) => u.item), prefs)) : undefined;
-    for (const entry of usable) {
-      if (kept && !kept.has(entry.item)) continue;
-      if (seen.has(entry.url)) continue;
-      seen.add(entry.url);
-      out.push(entry);
-    }
-  }
-  return out;
-}
 
 /**
  * Extract URL from a value string that may contain text and URL
@@ -118,7 +77,11 @@ export const MetadataDisplay: React.FC<MetadataDisplayProps> = ({
   const labelText = getLocalizedString(label, prefs);
 
   const links = useMemo(
-    () => collectLinks([homepage, rendering, seeAlso], hiddenSeeAlsoIds, prefs),
+    () =>
+      collectResourceLinks(
+        { homepage, rendering, seeAlso },
+        { prefs, hidden: hiddenSeeAlsoIds, onInvalid: (item) => console.warn('Linked resource entry has no valid URL.', item) },
+      ),
     [homepage, rendering, seeAlso, hiddenSeeAlsoIds, prefs],
   );
 

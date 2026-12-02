@@ -367,13 +367,16 @@ async function performFetch(
  * Prevalidate a dataset URL without fetching
  * Useful for showing validation status in UI
  */
-export function validateDatasetUrl(url: string, mimeType: string): { valid: boolean; error?: string } {
+export function validateDatasetUrl(
+  url: string,
+  mimeType: string
+): { valid: boolean; error?: string; reason?: 'invalid-url' | 'unsupported-format' } {
   if (!isValidUrl(url)) {
-    return { valid: false, error: 'Invalid URL: Only http/https protocols are allowed' };
+    return { valid: false, reason: 'invalid-url', error: 'Invalid URL: Only http/https protocols are allowed' };
   }
 
   if (!isAllowedMimeType(mimeType)) {
-    return { valid: false, error: `Unsupported MIME type: ${mimeType}` };
+    return { valid: false, reason: 'unsupported-format', error: `Unsupported MIME type: ${mimeType}` };
   }
 
   return { valid: true };

@@ -9,26 +9,27 @@
 import type {
   AnnotationBody,
   IIIFAnnotation,
-  SeeAlsoEntry,
   SpecificResourceBody,
   TextualBody,
 } from '../types/iiif';
 import {
   isChoiceBody,
   isCompositeBody,
-  isIndependentsBody,
-  isListBody,
+  isItemsBody,
+  MAX_BODY_DEPTH,
   isSpecificResourceBody,
   isTextualBody,
   srLabel,
   srSourceId,
   stringPurposes,
 } from '../types/iiif';
-import { pickChoiceItem, selectLanguageVariants } from '../components/AnnotationBodyRenderer';
+import { pickChoiceItem, selectLanguageVariants } from './bodySelection';
 import { getLocalizedString } from './localization';
 import { baseAnnotationId } from './linkIndex';
 import { hostGroupName, lastSegment, schemeName, type PropertyGroupOf } from './termFacets';
-import { decodeEntities, isValidUrl, stripTags } from './security';
+import { decodeEntities, stripTags } from './security';
+import { collectResourceLinks } from './resourceLinks';
+import { bodyResourceIds } from './xyReading';
 
 export type ClassificationKind = 'classifying' | 'identifying';
 
@@ -110,7 +111,6 @@ function slotOf(body: { purpose?: unknown }): Slot {
   return SLOTS.find((s) => purposes.includes(s)) ?? 'other';
 }
 
-const MAX_DEPTH = 4;
 const TITLE_FROM_TEXT = 80;
 
 interface Leaf {
@@ -150,16 +150,16 @@ export function buildClassificationView(
     const list = selectLanguageVariants(bodies.filter((b) => b && typeof b === 'object'), prefs);
     for (const body of list) {
       if (isChoiceBody(body)) {
-        const item = depth < MAX_DEPTH ? pickChoiceItem(body, prefs) : undefined;
+        const item = depth < MAX_BODY_DEPTH ? pickChoiceItem(body, prefs) : undefined;
         if (item) walk([item], depth + 1, into, group);
       } else if (isCompositeBody(body)) {
-        if (depth >= MAX_DEPTH) continue;
+        if (depth >= MAX_BODY_DEPTH) continue;
         const leaves: Leaf[] = [];
         const label = getLocalizedString(body.label, prefs);
         walk(body.items, depth + 1, leaves, label || group);
         composites.push({ label, leaves });
-      } else if (isListBody(body) || isIndependentsBody(body)) {
-        if (depth < MAX_DEPTH) walk(body.items, depth + 1, into, group);
+      } else if (isItemsBody(body)) {
+        if (depth < MAX_BODY_DEPTH) walk(body.items, depth + 1, into, group);
       } else if (isTextualBody(body)) {
         const text = body.value;
         if (typeof text !== 'string' || !text.trim()) continue;
@@ -278,37 +278,28 @@ function dedupe(terms: Term[]): Term[] {
   return terms.filter((t) => (seen.has(t.key) ? false : (seen.add(t.key), true)));
 }
 
-const asList = <T,>(v: T | T[] | undefined): T[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-
-function entryUrl(e: SeeAlsoEntry | undefined): string {
-  const id = e && typeof e === 'object' ? e.id : undefined;
-  const url = typeof id === 'string' ? id : id && typeof id === 'object' ? id.url : '';
-  return typeof url === 'string' && isValidUrl(url) ? url : '';
-}
-
-/** Report page: `homepage`, else a `text/html` seeAlso. Other seeAlso entries become menu links. */
+/** Report page: `homepage`, else a `text/html` seeAlso. Other rendering and seeAlso links become menu links. */
 function webLinks(
   annotation: IIIFAnnotation,
   prefs: string[],
 ): { report?: ClassificationLink; links: ClassificationLink[] } {
   const title = getLocalizedString(annotation.label, prefs);
-  const see = asList(annotation.seeAlso).filter((e) => e && typeof e === 'object');
-  const home = asList(annotation.homepage).filter((e) => e && typeof e === 'object');
-  const isHtml = (e: SeeAlsoEntry) => e.format === 'text/html';
+  // A file the bodies already present (its own id or raw source) is not offered again.
+  const all = collectResourceLinks(annotation, { prefs, hidden: bodyResourceIds(annotation.body) });
 
-  const reportEntry = home.find((e) => entryUrl(e)) ?? see.find((e) => isHtml(e) && entryUrl(e));
+  const reportLink =
+    all.find((l) => l.source === 'homepage') ?? all.find((l) => l.source === 'seeAlso' && l.item.format === 'text/html');
   let report: ClassificationLink | undefined;
-  if (reportEntry) {
-    const label = getLocalizedString(reportEntry.label, prefs);
-    report = { href: entryUrl(reportEntry), label: label && label !== title ? label : '' };
+  if (reportLink) {
+    const label = getLocalizedString(reportLink.item.label, prefs);
+    report = { href: reportLink.url, label: label && label !== title ? label : '' };
   }
 
   const links: ClassificationLink[] = [];
-  for (const e of see) {
-    const href = entryUrl(e);
-    if (!href || e === reportEntry) continue;
-    const type = typeof e.type === 'string' ? e.type : '';
-    links.push({ href, label: getLocalizedString(e.label, prefs) || type || lastSegment(href) });
+  for (const l of all) {
+    if (l === reportLink || l.source === 'homepage') continue;
+    const type = typeof l.item.type === 'string' ? l.item.type : '';
+    links.push({ href: l.url, label: getLocalizedString(l.item.label, prefs) || type || lastSegment(l.url) });
   }
   return { report, links };
 }

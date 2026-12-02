@@ -7,17 +7,18 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { ReactReduxContext } from 'react-redux';
-import { OSDReferences, getCurrentCanvasWorld, setCanvas, updateViewport } from 'mirador';
+import { setCanvas, updateViewport } from 'mirador';
 import type { IIIFAnnotation } from '../types/iiif';
 import type { LinkContextValue, LinkTarget } from '../components/LinkContext';
 import { linkNavigationStore } from '../state/linkNavigationStore';
 import { normalizeAnnotationResources } from '../utils/annotationNormalizer';
 import { annotationTitle } from '../utils/annotationTitle';
-import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, type LinkIndex } from '../utils/linkIndex';
-import { annotationBounds, frameBox, panIfOutOfView, unionBox, type Box, type WorldOffset } from './viewportFraming';
+import { baseAnnotationId, hoverGroup, linkedIdsOnCanvas, targetCanvasId, type LinkIndex } from '../utils/linkIndex';
+import { annotationBounds, frameBox, panIfOutOfView, unionBox, worldBox, type Box } from './viewportFraming';
+import { canvasPlacement, fitWorldBox, viewerOf } from './viewerPlacement';
 
-export const HOVER_DEBOUNCE_MS = 50;
-export const NAVIGATION_TIMEOUT_MS = 5000;
+const HOVER_DEBOUNCE_MS = 50;
+const NAVIGATION_TIMEOUT_MS = 5000;
 
 /**
  * The cross-canvas wait of each window. It outlives the panel that started it (Mirador
@@ -39,6 +40,7 @@ export interface LinkControllerParams {
   selectAnnotation?: (windowId: string, annotationId: string) => void;
   hoverAnnotation?: (windowId: string, annotationIds: string[]) => void;
   hoveredAnnotationIds: string[];
+  selectedAnnotationId?: string;
   index: LinkIndex;
   canvasAnnotationIds: string[];
   annotationResources: Record<string, IIIFAnnotation>;
@@ -55,17 +57,6 @@ interface StateShape {
 
 const sameIds = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
-/** Where the canvas sits in Mirador's world (canvas pixels); the origin when unknown. */
-function canvasOffset(state: unknown, windowId: string, canvasId: string): WorldOffset {
-  try {
-    const box = getCurrentCanvasWorld(state, { windowId })?.canvasToWorldCoordinates(canvasId);
-    if (box && Number.isFinite(box[0]) && Number.isFinite(box[1])) return { x: box[0], y: box[1] };
-  } catch {
-    // no world yet
-  }
-  return { x: 0, y: 0 };
-}
-
 /** Width / height of the window's image area (4:3 when it cannot be measured). */
 function containerAspect(windowId: string): number {
   const el = document.getElementById(windowId)?.querySelector('.openseadragon-container');
@@ -76,8 +67,7 @@ function containerAspect(windowId: string): number {
 /** Highest zoom the window's viewer accepts, undefined when it is not available. */
 function viewerMaxZoom(windowId: string): number | undefined {
   try {
-    const viewer = (OSDReferences.get(windowId) as { current?: { viewport?: { getMaxZoom?: () => number } } } | undefined)?.current;
-    const max = viewer?.viewport?.getMaxZoom?.();
+    const max = viewerOf(windowId)?.viewport?.getMaxZoom?.();
     return typeof max === 'number' && Number.isFinite(max) && max > 0 ? max : undefined;
   } catch {
     return undefined;
@@ -121,11 +111,24 @@ export function useLinkController(params: LinkControllerParams): {
     return annotationTitle(index.entries.get(baseAnnotationId(annotationId))?.resource, prefs);
   }, []);
 
-  const frame = useCallback((boxes: Box[], pan: boolean) => {
+  // Canvas an annotation's zone is on: its own target when that is a canvas of the manifest, else the panel's.
+  const zoneCanvas = useCallback((annotationId: string): string | undefined => {
     const p = latest.current;
-    if (!p.canvasId) return;
+    const resource = p.annotationResources[annotationId];
+    // Not listed here: the index knows the canvas (one per annotation, so only as a last resort).
+    if (!resource) return p.index.entries.get(baseAnnotationId(annotationId))?.canvasId ?? p.canvasId;
+    const own = targetCanvasId(resource);
+    return own && p.index.canvases.some((c) => c.id === own) ? own : p.canvasId;
+  }, []);
+
+  const frame = useCallback((boxes: Box[], pan: boolean, canvasId: string | undefined) => {
+    const p = latest.current;
+    if (!canvasId) return;
     const state = store?.getState();
-    const offset = canvasOffset(state, p.windowId, p.canvasId);
+    const placed = canvasPlacement(state, p.windowId, canvasId);
+    // A zone on a canvas the window does not show cannot be framed.
+    if (!placed && canvasId !== p.canvasId) return;
+    const offset = placed ?? { x: 0, y: 0, scale: 1 };
     const aspect = containerAspect(p.windowId);
     if (pan) {
       const view = (state as StateShape | undefined)?.viewers?.[p.windowId];
@@ -135,7 +138,10 @@ export function useLinkController(params: LinkControllerParams): {
       return;
     }
     const union = unionBox(boxes);
-    if (union) p.dispatch(updateViewport(p.windowId, frameBox(union, offset, aspect, 0.1, viewerMaxZoom(p.windowId))));
+    if (!union) return;
+    // Mirador applies a new centre and a new zoom as two moves that drift apart: let the viewer fit the box.
+    if (fitWorldBox(viewerOf(p.windowId)?.viewport, worldBox(union, offset))) return;
+    p.dispatch(updateViewport(p.windowId, frameBox(union, offset, aspect, 0.1, viewerMaxZoom(p.windowId))));
   }, [store]);
 
   const select = useCallback((annotationId: string, panIntoView: boolean) => {
@@ -143,14 +149,22 @@ export function useLinkController(params: LinkControllerParams): {
     p.selectAnnotation?.(p.windowId, annotationId);
     if (!panIntoView) return;
     const box = annotationBounds(p.annotationResources[annotationId]);
-    if (box) frame([box], true);
-  }, [frame]);
+    if (box) frame([box], true, zoneCanvas(annotationId));
+  }, [frame, zoneCanvas]);
 
   const navigate = useCallback((to: { annotationId: string; canvasId?: string }) => {
     const p = latest.current;
     const { windowId } = p;
     cancelPendingNavigation(windowId);
     const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : p.canvasId ? [p.canvasId] : [];
+    // Listed in this panel (a page may list an annotation whose own target is another canvas): no canvas change.
+    const listed = p.canvasAnnotationIds.includes(to.annotationId)
+      ? to.annotationId
+      : p.canvasAnnotationIds.find((id) => baseAnnotationId(id) === baseAnnotationId(to.annotationId));
+    if (listed) {
+      select(listed, !to.canvasId || shown.includes(to.canvasId));
+      return;
+    }
     if (!to.canvasId || to.canvasId === p.canvasId || shown.includes(to.canvasId)) {
       select(to.annotationId, true);
       return;
@@ -196,7 +210,13 @@ export function useLinkController(params: LinkControllerParams): {
     const p = latest.current;
     const dest = { annotationId: to.annotationId, canvasId: to.canvasId ?? p.canvasId };
     if (ownerId && baseAnnotationId(ownerId) !== baseAnnotationId(dest.annotationId)) {
-      linkNavigationStore.push(p.windowId, { annotationId: ownerId, canvasId: p.canvasId }, dest);
+      // A target that is already selected never triggers the reconcile that marks it reached.
+      const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : p.canvasId ? [p.canvasId] : [];
+      const reached =
+        !!p.selectedAnnotationId &&
+        baseAnnotationId(p.selectedAnnotationId) === baseAnnotationId(dest.annotationId) &&
+        (!dest.canvasId || shown.includes(dest.canvasId));
+      linkNavigationStore.push(p.windowId, { annotationId: ownerId, canvasId: p.canvasId }, dest, reached);
     }
     navigate(dest);
   }, [navigate]);
@@ -211,20 +231,25 @@ export function useLinkController(params: LinkControllerParams): {
 
   const showAll = useCallback((ownerId: string) => {
     const p = latest.current;
-    const ids = [ownerId, ...linkedIdsOnCanvas(p.index, ownerId, p.canvasAnnotationIds)];
+    const canvasId = zoneCanvas(ownerId);
+    // Zones of another canvas have their own coordinates: they are left out of the frame.
+    const ids = [ownerId, ...linkedIdsOnCanvas(p.index, ownerId, p.canvasAnnotationIds)].filter((id) => zoneCanvas(id) === canvasId);
     const boxes = ids.map((id) => annotationBounds(p.annotationResources[id])).filter((b): b is Box => !!b);
-    if (boxes.length > 0) frame(boxes, false);
-  }, [frame]);
+    if (boxes.length > 0) frame(boxes, false, canvasId);
+  }, [frame, zoneCanvas]);
 
   const zoomTo = useCallback((annotationId: string) => {
     const box = annotationBounds(latest.current.annotationResources[annotationId]);
-    if (box) frame([box], false);
-  }, [frame]);
+    if (box) frame([box], false, zoneCanvas(annotationId));
+  }, [frame, zoneCanvas]);
 
-  const hasZone = useCallback(
-    (annotationId: string) => !!annotationBounds(latest.current.annotationResources[annotationId]),
-    [],
-  );
+  // A zone the window can frame: it has bounds and its canvas is one of those shown.
+  const hasZone = useCallback((annotationId: string) => {
+    const p = latest.current;
+    const canvasId = zoneCanvas(annotationId);
+    const shown = p.visibleCanvasIds?.length ? p.visibleCanvasIds : [p.canvasId];
+    return !!canvasId && shown.includes(canvasId) && !!annotationBounds(p.annotationResources[annotationId]);
+  }, [zoneCanvas]);
 
   const { windowId, canvasId, index, canvasAnnotationIds, hiddenIds, subtitleLabel } = params;
   const context = useMemo<LinkContextValue>(

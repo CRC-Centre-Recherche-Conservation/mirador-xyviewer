@@ -152,6 +152,8 @@ export interface AnnotationBodyLabels {
   filterButton?: string;
   /** Note on an annotation kept by a filter only through a link (default "shown because linked to {title}"). */
   shownBecauseLinked?: string;
+  /** Note on a card listed only because it is selected while the filter hides it (default "Shown because selected — hidden by the metadata filter"). */
+  shownBecauseSelected?: string;
   /** Term menu entries (defaults "Filter by {term}", "Remove filter: {term}" and "Highlight annotations with this term"). */
   filterBy?: string;
   removeFilter?: string;

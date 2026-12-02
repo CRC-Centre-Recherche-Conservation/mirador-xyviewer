@@ -155,7 +155,7 @@ const COLOR = /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d.%\s,/a-z-]+\)|[a-z]+)$/i;
 
 /** True for a plain CSS colour token (hex, rgb(a), hsl(a), keyword): nothing that could carry `url(`, `;` or `{`. */
 export function isCssColour(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 64 && COLOR.test(value.trim()) && !/url|var|expression/i.test(value);
+  return typeof value === 'string' && value.length <= 64 && COLOR.test(value.trim());
 }
 
 /** Producer colour when it is a plain colour token, else the plugin default. */
@@ -305,4 +305,136 @@ export function normalizeTargetSelector(
   void _old;
   annotation.target =
     out.length === 0 ? rest : { ...rest, selector: out.length === 1 && !Array.isArray(target.selector) ? out[0] : out };
+}
+
+type Point = [number, number];
+
+/** Bounding box [x, y, w, h] of points, or null when there are none (single pass: no spread limit). */
+function boxOf(points: Point[]): [number, number, number, number] | null {
+  if (!points.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of points) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return [minX, minY, maxX - minX, maxY - minY];
+}
+
+/** Coordinate budget per SVG: beyond it the box is computed from what was read. */
+const MAX_POINTS = 50_000;
+
+/** Numbers per segment of each path command (arcs: only the end point is used). */
+const PATH_ARITY: Record<string, number> = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7 };
+
+/** Absolute points visited by a path `d` (curve control points included: a cheap superset). */
+function pathPoints(d: string): Point[] {
+  const points: Point[] = [];
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  for (const m of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    if (points.length > MAX_POINTS) break;
+    const rel = m[1] === m[1].toLowerCase();
+    const cmd = m[1].toUpperCase();
+    if (cmd === 'Z') {
+      cx = sx;
+      cy = sy;
+      continue;
+    }
+    const arity = PATH_ARITY[cmd];
+    if (!arity) continue;
+    const nums = extractNumbers(m[2]);
+    for (let i = 0; i + arity <= nums.length; i += arity) {
+      if (points.length > MAX_POINTS) break;
+      const seg = nums.slice(i, i + arity);
+      if (cmd === 'H' || cmd === 'V') {
+        if (cmd === 'H') cx = rel ? cx + seg[0] : seg[0];
+        else cy = rel ? cy + seg[0] : seg[0];
+        points.push([cx, cy]);
+      } else {
+        const pairs = cmd === 'A' ? seg.slice(5) : seg;
+        // Arcs bulge beyond their end points: widen by the radii (cheap superset).
+        const [rx, ry] = cmd === 'A' ? [Math.abs(seg[0]), Math.abs(seg[1])] : [0, 0];
+        for (let j = 0; j < pairs.length; j += 2) {
+          const px = rel ? cx + pairs[j] : pairs[j];
+          const py = rel ? cy + pairs[j + 1] : pairs[j + 1];
+          if (j + 2 >= pairs.length) {
+            cx = px;
+            cy = py;
+          }
+          if (rx || ry) points.push([px - rx, py - ry], [px + rx, py + ry]);
+          else points.push([px, py]);
+        }
+      }
+      if (cmd === 'M' && i === 0) {
+        sx = cx;
+        sy = cy;
+      }
+    }
+  }
+  return points;
+}
+
+/**
+ * Bounds of an SVG selector value. The plugin's circle marker is read as a point;
+ * any other path, polygon, polyline, circle, ellipse or rect gets the box of all
+ * its (signed, decimal) coordinates.
+ */
+export function svgBounds(svg: string): [number, number, number, number] | null {
+  if (svg.length > MAX_SVG_LENGTH) return null;
+  const attr = svgAttr;
+  const num = (tag: string, name: string): number => parseFloat(attr(tag, name) ?? '') || 0;
+
+  const shapes = [...svg.matchAll(/<(path|polygon|polyline|circle|ellipse|rect)\b[^<>]*>/gi)];
+  if (shapes.length === 1 && shapes[0][1].toLowerCase() === 'path') {
+    const marker = markerBounds(attr(shapes[0][0], 'd') ?? '');
+    if (marker) return marker;
+    // A lone move is not a point annotation, but the pulse still needs somewhere to go.
+    const lone = (attr(shapes[0][0], 'd') ?? '').match(/^\s*M\s*([-+]?[\d.]+)[\s,]+([-+]?[\d.]+)\s*$/);
+    if (lone && Number.isFinite(Number(lone[1])) && Number.isFinite(Number(lone[2]))) {
+      return [Number(lone[1]) - DEFAULT_POINT_RADIUS, Number(lone[2]) - DEFAULT_POINT_RADIUS, DEFAULT_POINT_RADIUS * 2, DEFAULT_POINT_RADIUS * 2];
+    }
+  }
+
+  const points: Point[] = [];
+  for (const m of shapes) {
+    if (points.length > MAX_POINTS) break;
+    const tag = m[0];
+    // Shapes without their size attribute carry no geometry.
+    const sizeAttr = { circle: 'r', ellipse: 'rx', rect: 'width' }[m[1].toLowerCase()];
+    if (sizeAttr && attr(tag, sizeAttr) === undefined) continue;
+    switch (m[1].toLowerCase()) {
+      case 'path':
+        // No spread: a long path would overflow the argument limit.
+        for (const p of pathPoints(attr(tag, 'd') ?? '')) points.push(p);
+        break;
+      case 'polygon':
+      case 'polyline': {
+        const n = extractNumbers(attr(tag, 'points') ?? '');
+        for (let i = 0; i + 1 < n.length; i += 2) points.push([n[i], n[i + 1]]);
+        break;
+      }
+      case 'circle': {
+        const [cx, cy, r] = [num(tag, 'cx'), num(tag, 'cy'), num(tag, 'r')];
+        points.push([cx - r, cy - r], [cx + r, cy + r]);
+        break;
+      }
+      case 'ellipse': {
+        const [cx, cy, rx, ry] = [num(tag, 'cx'), num(tag, 'cy'), num(tag, 'rx'), num(tag, 'ry')];
+        points.push([cx - rx, cy - ry], [cx + rx, cy + ry]);
+        break;
+      }
+      default: {
+        const [x, y] = [num(tag, 'x'), num(tag, 'y')];
+        points.push([x, y], [x + num(tag, 'width'), y + num(tag, 'height')]);
+      }
+    }
+  }
+  return boxOf(points);
 }

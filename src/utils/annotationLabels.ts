@@ -61,6 +61,7 @@ export const DEFAULT_ANNOTATION_LABELS: Required<Pick<AnnotationBodyLabels, Stri
   resetFilters: 'Reset all filters',
   filterButton: 'Filter annotations',
   shownBecauseLinked: 'shown because linked to {title}',
+  shownBecauseSelected: 'Shown because selected — hidden by the metadata filter',
   filterBy: 'Filter by {term}',
   removeFilter: 'Remove filter: {term}',
   highlightTerm: 'Highlight annotations with this term',

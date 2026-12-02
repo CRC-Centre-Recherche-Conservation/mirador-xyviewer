@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Provider, useSelector } from 'react-redux';
 import { createStore } from 'redux';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
 import { ConnectedScientificAnnotationPlugin } from './ConnectedScientificAnnotationPlugin';
 import { linkNavigationStore } from '../state/linkNavigationStore';
 import { cancelPendingNavigation } from './useLinkController';
@@ -14,7 +14,15 @@ import type { IIIFAnnotation } from '../types/iiif';
 import characterizations from '../test/fixtures/annotations/manuspectrum-characterizations-page.json';
 import analyses from '../test/fixtures/annotations/manuspectrum-analyses-page.json';
 
-const osd = vi.hoisted(() => ({ maxZoom: undefined as number | undefined, canvas: undefined as HTMLElement | undefined, ref: undefined as unknown }));
+const osd = vi.hoisted(() => ({
+  maxZoom: undefined as number | undefined,
+  canvas: undefined as HTMLElement | undefined,
+  ref: undefined as unknown,
+  /** Canvases of the mocked world; undefined accepts any canvas. */
+  canvasIds: undefined as string[] | undefined,
+  /** When set, the viewer has OpenSeadragon's own fit and reports the rects it is given. */
+  fit: undefined as ((rect: { x: number; y: number; width: number; height: number }) => void) | undefined,
+}));
 
 vi.mock('mirador', () => ({
   OSDReferences: {
@@ -31,14 +39,18 @@ vi.mock('mirador', () => ({
         };
         return osd.ref;
       }
-      return osd.maxZoom === undefined ? undefined : { current: { viewport: { getMaxZoom: () => osd.maxZoom } } };
+      if (osd.fit) {
+        const viewport = { getMaxZoom: () => osd.maxZoom, getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }), fitBoundsWithConstraints: osd.fit };
+        return { current: { canvas: document.createElement('div'), viewport } };
+      }
+      return osd.maxZoom === undefined ? undefined : { current: { canvas: document.createElement('div'), viewport: { getMaxZoom: () => osd.maxZoom } } };
     },
   },
   SanitizedHtml: ({ htmlString }: { htmlString: string }) => <span>{htmlString}</span>,
   addWindow: vi.fn(),
   setCanvas: (windowId: string, canvasId: string) => ({ type: 'test/SET_CANVAS', windowId, canvasId }),
   updateViewport: (windowId: string, payload: unknown) => ({ type: 'test/UPDATE_VIEWPORT', windowId, payload }),
-  getCurrentCanvasWorld: () => ({ canvasToWorldCoordinates: () => [0, 0, 3000, 4000] }),
+  getCurrentCanvasWorld: () => ({ canvasIds: osd.canvasIds, canvasToWorldCoordinates: () => [0, 0, 3000, 4000] }),
 }));
 vi.mock('react-plotly.js', () => ({ default: () => <div /> }));
 
@@ -55,13 +67,14 @@ const manifest = {
 };
 
 /** The analyses page as the producer would emit it for another canvas (their targets name it). */
-const analysesTargeting = (canvasId: string) => ({
-  ...analyses,
-  items: (analyses.items as unknown as Array<{ target: { source: { id: string } } }>).map((a) => ({
+const retargeted = (page: { items: unknown }, canvasId: string) => ({
+  ...page,
+  items: (page.items as Array<{ target: { source: { id: string } } }>).map((a) => ({
     ...a,
     target: { ...a.target, source: { ...a.target.source, id: canvasId } },
   })),
 });
+const analysesTargeting = (canvasId: string) => retargeted(analyses, canvasId);
 
 const [lapis, redLead] = characterizations.items as unknown as IIIFAnnotation[];
 const cited = (lapis.body as Array<{ purpose?: string; source?: { id: string } }>)
@@ -78,18 +91,23 @@ interface TestState {
   windows: { w1: { id: string; manifestId: string; canvasId: string; selectedAnnotationId?: string } };
   manifests: Record<string, unknown>;
   annotations: Record<string, Record<string, { json: unknown }>>;
+  viewers?: Record<string, { x: number; y: number; zoom: number }>;
 }
 
-function setup(opts: { hovered?: string[]; analysesOn?: string; config?: Record<string, unknown>; ignoreSetCanvas?: boolean; lateLoad?: boolean } = {}) {
-  const { hovered = [], analysesOn = CANVAS, config = {}, ignoreSetCanvas = false, lateLoad = false } = opts;
+function setup(opts: { hovered?: string[]; analysesOn?: string; config?: Record<string, unknown>; ignoreSetCanvas?: boolean; lateLoad?: boolean; listedTargeting?: string; charsTargeting?: string; view?: { x: number; y: number; zoom: number } } = {}) {
+  const { listedTargeting, charsTargeting, view, hovered = [], analysesOn = CANVAS, config = {}, ignoreSetCanvas = false, lateLoad = false } = opts;
   let withheld: TestState['annotations'][string] | undefined;
   const actions: Array<{ type: string; [k: string]: unknown }> = [];
   const initial: TestState = {
     config: { language: 'en', ...config },
     windows: { w1: { id: 'w1', manifestId: MANIFEST, canvasId: CANVAS } },
     manifests: { [MANIFEST]: { id: MANIFEST, json: manifest } },
-    annotations:
-      analysesOn === CANVAS
+    ...(view ? { viewers: { w1: view } } : {}),
+    annotations: charsTargeting
+      ? { [CANVAS]: { chars: { json: retargeted(characterizations, charsTargeting) }, analyses: { json: analyses } } }
+      : listedTargeting
+      ? { [CANVAS]: { chars: { json: characterizations }, analyses: { json: analysesTargeting(listedTargeting) } } }
+      : analysesOn === CANVAS
         ? { [CANVAS]: { chars: { json: characterizations }, analyses: { json: analyses } } }
         : { [CANVAS]: { chars: { json: characterizations } }, [analysesOn]: { analyses: { json: analysesTargeting(analysesOn) } } },
   };
@@ -161,6 +179,8 @@ beforeEach(() => {
 afterEach(() => {
   osd.canvas = undefined;
   osd.ref = undefined;
+  osd.canvasIds = undefined;
+  osd.fit = undefined;
   vi.useRealTimers();
 });
 
@@ -245,6 +265,50 @@ describe('linked rows', () => {
     expect(linkNavigationStore.get('w1').stack.map((o) => o.annotationId)).toEqual([firstAnalysis.id]);
   });
 
+  it('a link to the annotation that is already selected completes at once, so a later selection drops the way back', () => {
+    setup();
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(within(card(analysisTitle)).getByRole('button', { name: 'lapis lazuli, lead white' }));
+    expect(linkNavigationStore.get('w1').stack.map((o) => o.annotationId)).toEqual([firstAnalysis.id]);
+    expect(linkNavigationStore.get('w1').reached).toBe(true);
+    fireEvent.click(card(/^PAR416/.test(uncited.id) ? uncited.id : (uncited.label as { en: string[] }).en[0]));
+    expect(linkNavigationStore.get('w1').stack).toEqual([]);
+  });
+
+  it('selects in place a linked annotation listed in the panel even when its own target is another canvas', () => {
+    const { actions } = setup({ listedTargeting: OTHER });
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getAllByRole('button', { name: /Select linked annotation/ })[0]);
+    expect(actions.some((a) => a.type === 'test/SET_CANVAS')).toBe(false);
+    expect(selected(actions).at(-1)).toBe(firstAnalysis.id);
+    expect(linkNavigationStore.get('w1').failed).toBeFalsy();
+  });
+
+  it('"Cited by" selects in place a citing annotation listed in the panel whose own target is another canvas', () => {
+    const { actions } = setup({ charsTargeting: OTHER });
+    fireEvent.click(card(analysisTitle));
+    fireEvent.click(within(card(analysisTitle)).getByRole('button', { name: 'lapis lazuli, lead white' }));
+    expect(actions.some((a) => a.type === 'test/SET_CANVAS')).toBe(false);
+    expect(selected(actions).at(-1)).toBe(lapis.id);
+  });
+
+  it('pans to a followed zone that is out of view, but not to one on a canvas the window does not show', () => {
+    // A 100 px wide view in a corner: every zone is out of it.
+    const view = { x: 50, y: 50, zoom: 1 / 100 };
+    osd.canvasIds = [CANVAS];
+    const shown = setup({ view });
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getAllByRole('button', { name: /Select linked annotation/ })[0]);
+    expect(shown.actions.some((a) => a.type === 'test/UPDATE_VIEWPORT')).toBe(true);
+    cleanup();
+
+    const elsewhere = setup({ view, listedTargeting: OTHER });
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getAllByRole('button', { name: /Select linked annotation/ })[0]);
+    expect(selected(elsewhere.actions).at(-1)).toBe(firstAnalysis.id);
+    expect(elsewhere.actions.some((a) => a.type === 'test/UPDATE_VIEWPORT')).toBe(false);
+  });
+
   it('selecting something else drops the way back', () => {
     setup();
     fireEvent.click(card('lapis lazuli, lead white'));
@@ -267,6 +331,22 @@ describe('linked rows', () => {
     expect(view.payload.x).toBeGreaterThan(1);
     expect(view.payload.y).toBeGreaterThan(1);
     expect(selected(actions)).toHaveLength(before);
+  });
+});
+
+describe("framing through the viewer's own fit", () => {
+  it('"Show all" hands the padded zone to the viewer instead of an x / y / zoom update', () => {
+    osd.fit = vi.fn();
+    const { actions } = setup();
+    fireEvent.click(card('lapis lazuli, lead white'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(actions.some((a) => a.type === 'test/UPDATE_VIEWPORT')).toBe(false);
+    const rect = (osd.fit as ReturnType<typeof vi.fn>).mock.calls[0][0] as { x: number; y: number; width: number; height: number };
+    // World pixels around the zones, margin included.
+    expect(rect.width).toBeGreaterThan(100);
+    expect(rect.x).toBeGreaterThan(500);
+    expect(rect.x + rect.width).toBeLessThan(3000);
+    expect(rect.y + rect.height).toBeLessThan(4000);
   });
 });
 

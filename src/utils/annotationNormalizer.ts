@@ -26,6 +26,7 @@ import type {
   MetadataEntry,
   SeeAlsoEntry,
 } from '../types/iiif';
+import { MAX_BODY_DEPTH } from '../types/iiif';
 import { normalizeTargetSelector } from './annotationSelectors';
 
 /** Open dataset MIME types that imply a Dataset body even without an explicit `@type`. */
@@ -212,11 +213,11 @@ const stripPrefix = (type: string): string =>
 /** Strip only the Open Annotation namespace (`oa:x` / `…/ns/oa#x`); other prefixes such as `sc:` stay. */
 const stripOa = (v: string): string => v.replace(/^(?:oa:|https?:\/\/www\.w3\.org\/ns\/oa#)/, '') || v;
 
-/** String value of a JSON-LD reference: a string, or an object's `@id` / `id`. */
-const refId = (v: unknown): string | undefined => {
+/** String value of a reference, whatever the IIIF version: a string, or an object's `@id` / `id`. */
+export const refId = (v: unknown): string | undefined => {
   if (typeof v === 'string') return v;
   if (!isObject(v)) return undefined;
-  const id = v['@id'] ?? v.id;
+  const id = typeof v['@id'] === 'string' ? v['@id'] : v.id;
   return typeof id === 'string' ? id : undefined;
 };
 
@@ -323,7 +324,7 @@ function multiTypeOf(raw: Record<string, unknown>): string | undefined {
  * body (so it keeps its own `purpose`). Order is preserved; items nested too deep are dropped.
  */
 function mapMultiBody(raw: Record<string, unknown>, type: string, depth: number): AnnotationBody | undefined {
-  if (depth >= MAX_CHOICE_DEPTH) return undefined;
+  if (depth >= MAX_BODY_DEPTH) return undefined;
   const id = refId(raw);
   const label = toLocalizedMap(raw.label);
   const purpose = mapPurpose(raw);
@@ -379,7 +380,7 @@ function mapBody(raw: unknown, depth = 0): AnnotationBody | undefined {
 
   // oa:Choice (default + alternatives) → Choice with its items; nesting is bounded.
   if (rawType && stripPrefix(rawType) === 'Choice') {
-    if (depth >= MAX_CHOICE_DEPTH) return undefined;
+    if (depth >= MAX_BODY_DEPTH) return undefined;
     const items = [raw.default, ...[raw.item ?? []].flat()]
       .filter((i) => i != null)
       .flatMap((i) => mapBody(i, depth + 1) ?? []);
@@ -416,9 +417,6 @@ function mapBody(raw: unknown, depth = 0): AnnotationBody | undefined {
 const textLang = (raw: Record<string, unknown>): { language?: string } =>
   typeof raw.language === 'string' ? { language: raw.language } : {};
 
-/** Nested oa:Choice levels followed (real data uses one); deeper input is dropped, not recursed. */
-const MAX_CHOICE_DEPTH = 4;
-
 /** Selector types Mirador reads `.value.match` on without a guard. */
 const VALUE_SELECTORS = new Set(['FragmentSelector', 'SvgSelector']);
 
@@ -433,7 +431,7 @@ function mapSelector(raw: unknown, depth = 0): Record<string, unknown>[] {
     const rawType = sel['@type'] ?? sel.type;
     const declared = typeof rawType === 'string' ? stripPrefix(rawType) : undefined;
     if (declared === 'Choice') {
-      if (depth >= MAX_CHOICE_DEPTH) return [];
+      if (depth >= MAX_BODY_DEPTH) return [];
       return [
         ...mapSelector(sel.default ?? sel['oa:default'], depth + 1),
         ...mapSelector(sel.item ?? sel['oa:item'] ?? sel.items, depth + 1),
@@ -771,5 +769,160 @@ export function normalizeAnnotationPages(
     });
   }
   pagesCache.set(canvasAnnotations, out);
+  return out;
+}
+
+/** Canvas summary read from a manifest. */
+export interface CanvasInfo {
+  id: string;
+  label?: LocalizedString | string;
+  width?: number;
+  height?: number;
+}
+
+const canvasCache = new WeakMap<object, CanvasInfo[]>();
+
+/** Canvases of a manifest (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
+export function manifestCanvases(manifestJson: unknown): CanvasInfo[] {
+  if (!isObject(manifestJson)) return [];
+  const cached = canvasCache.get(manifestJson);
+  if (cached) return cached;
+  const raw: unknown[] = Array.isArray(manifestJson.items)
+    ? manifestJson.items
+    : Array.isArray(manifestJson.sequences)
+      ? (manifestJson.sequences as unknown[]).flatMap((s) => (isObject(s) && Array.isArray(s.canvases) ? s.canvases : []))
+      : [];
+  const out: CanvasInfo[] = [];
+  for (const c of raw) {
+    if (!isObject(c)) continue;
+    const id = refId(c);
+    if (!id) continue;
+    out.push({
+      id,
+      label: c.label as CanvasInfo['label'],
+      width: typeof c.width === 'number' ? c.width : undefined,
+      height: typeof c.height === 'number' ? c.height : undefined,
+    });
+  }
+  canvasCache.set(manifestJson, out);
+  return out;
+}
+
+/** Manifest properties holding link entries (`related` is Presentation 2). */
+export type ManifestLinkProperty = 'homepage' | 'related' | 'rendering' | 'seeAlso';
+
+/** Link entries of a manifest property, as objects in an array, whatever the IIIF version. */
+export function manifestLinks(manifestJson: unknown, property: ManifestLinkProperty): Array<Record<string, unknown>> {
+  if (!isObject(manifestJson)) return [];
+  return toArray(manifestJson[property]).filter(isObject);
+}
+
+/** Canvas as manifests carry it, in either Presentation version (only what the image readers use). */
+export interface RawCanvas {
+  id?: string;
+  '@id'?: string;
+  label?: LocalizedString | string;
+  items?: Array<{
+    items?: Array<{
+      body?: { id?: string } | Array<{ id?: string }>;
+    }>;
+  }>;
+  images?: Array<{
+    resource?: string | { '@id'?: string; id?: string };
+  }>;
+  thumbnail?: string | Array<string | { id?: string; '@id'?: string }> | { id?: string; '@id'?: string };
+}
+
+/** Manifest as fetched, in either Presentation version (only its canvases). */
+export interface RawManifest {
+  items?: RawCanvas[];
+  sequences?: Array<{ canvases?: RawCanvas[] }>;
+}
+
+/** URL of a canvas's image: the painting body (Presentation 3), else `images[].resource` (Presentation 2). */
+export function canvasImageUrl(canvas: RawCanvas): string | null {
+  // IIIF Presentation 3.0
+  if (canvas.items) {
+    for (const page of canvas.items) {
+      if (page.items) {
+        for (const annotation of page.items) {
+          if (annotation.body) {
+            const body = annotation.body;
+            if (typeof body === 'object' && 'id' in body) {
+              return body.id as string;
+            }
+            if (Array.isArray(body) && body[0]?.id) {
+              return body[0].id;
+            }
+          }
+        }
+      }
+    }
+  }
+  // IIIF Presentation 2.0
+  if (canvas.images) {
+    for (const image of canvas.images) {
+      if (image.resource) {
+        if (typeof image.resource === 'string') {
+          return image.resource;
+        }
+        if (image.resource['@id']) {
+          return image.resource['@id'];
+        }
+        if (image.resource.id) {
+          return image.resource.id;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** URL of a canvas's thumbnail (string, object or first entry of a list), in either version. */
+export function canvasThumbnailUrl(canvas: RawCanvas): string | null {
+  if (canvas.thumbnail) {
+    if (typeof canvas.thumbnail === 'string') {
+      return canvas.thumbnail;
+    }
+    if (Array.isArray(canvas.thumbnail) && canvas.thumbnail[0]) {
+      const thumb = canvas.thumbnail[0];
+      if (typeof thumb === 'string') {
+        return thumb;
+      }
+      return thumb.id || thumb['@id'] || null;
+    }
+    if (typeof canvas.thumbnail === 'object' && !Array.isArray(canvas.thumbnail)) {
+      return canvas.thumbnail.id || canvas.thumbnail['@id'] || null;
+    }
+  }
+  return null;
+}
+
+/** A canvas that has an image, with its position in its list (for fallback names). */
+export interface CanvasImage {
+  id?: string;
+  label?: LocalizedString | string;
+  index: number;
+  imageUrl: string;
+  thumbnailUrl?: string;
+}
+
+/** Canvases of a manifest that carry an image (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
+export function manifestCanvasImages(manifest: RawManifest | null | undefined): CanvasImage[] {
+  if (!manifest) return [];
+  const out: CanvasImage[] = [];
+  const add = (canvas: RawCanvas, index: number): void => {
+    const imageUrl = canvasImageUrl(canvas);
+    if (!imageUrl) return;
+    out.push({
+      id: canvas.id || canvas['@id'] || undefined,
+      label: canvas.label,
+      index,
+      imageUrl,
+      thumbnailUrl: canvasThumbnailUrl(canvas) || undefined,
+    });
+  };
+  manifest.items?.forEach(add);
+  manifest.sequences?.forEach((sequence) => sequence.canvases?.forEach(add));
   return out;
 }

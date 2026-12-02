@@ -8,7 +8,6 @@ import {
   getLinkIndex,
   hoverGroup,
   linkedIdsOnCanvas,
-  manifestCanvases,
   metadataValue,
   resolveLinkedAnnotationId,
 } from './linkIndex';
@@ -83,15 +82,6 @@ describe('collectLinkingBodies', () => {
       { type: 'Choice', items: [{ type: 'List', items: [{ ...link, source: 'y' }] }] },
     ] as unknown as AnnotationBody[];
     expect(collectLinkingBodies(body).map((b) => b.source)).toEqual(['x', 'y']);
-  });
-});
-
-describe('manifestCanvases', () => {
-  it('reads Presentation 3 and 2 canvases', () => {
-    expect(manifestCanvases(manifest).map((c) => c.id)).toEqual([CANVAS, OTHER]);
-    const v2 = { sequences: [{ canvases: [{ '@id': 'c1', label: 'one', width: 10, height: 20 }] }] };
-    expect(manifestCanvases(v2)).toEqual([{ id: 'c1', label: 'one', width: 10, height: 20 }]);
-    expect(manifestCanvases(undefined)).toEqual([]);
   });
 });
 
@@ -249,7 +239,7 @@ describe('canvas of an entry', () => {
     expect(index.entries.get('y')?.canvasId).toBe(OTHER);
   });
 
-  it('makes a link to a target of another canvas an "other" row, even when listed under this page', () => {
+  it('makes a link to a target listed in this panel a "here" row, whatever its own target canvas', () => {
     const index = getLinkIndex(shared(), 'w1');
     const rows = buildLinkRows(collectLinkingBodies(index.entries.get('x')!.resource.body), {
       index,
@@ -258,6 +248,17 @@ describe('canvas of an entry', () => {
       prefs: ['en'],
     });
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'here', annotationId: 'y', canvasId: CANVAS });
+  });
+
+  it('still makes an unlisted target of another canvas an "other" row', () => {
+    const index = getLinkIndex(shared(), 'w1');
+    const rows = buildLinkRows(collectLinkingBodies(index.entries.get('x')!.resource.body), {
+      index,
+      canvasId: CANVAS,
+      canvasAnnotationIds: ['x'],
+      prefs: ['en'],
+    });
     expect(rows[0]).toMatchObject({ kind: 'other', canvasId: OTHER });
   });
 });

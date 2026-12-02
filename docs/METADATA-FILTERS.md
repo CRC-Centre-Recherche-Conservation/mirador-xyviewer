@@ -43,9 +43,11 @@ A filter button appears on the bottom-right of the OpenSeadragon viewer when ann
 - **Orange button**: Filters active, some annotations hidden
 - **Badge**: Shows the number of hidden annotations
 
+The button and panel cover every canvas the window shows: in book view, both pages. The button is enabled when at least one of them has filters, the badge and the "hidden" chip count the annotations hidden on all of them, and Reset clears them all.
+
 ### Filter Panel
 
-Clicking the filter button opens a draggable/resizable panel with:
+Clicking the filter button opens a draggable/resizable panel (one section per canvas with filters, each under a caption with the canvas label when the window shows two) with:
 
 1. **Header**: Title, hidden count, reset button, close button
 2. **Groups**: terms of the annotation bodies first (one group per purpose in the order of the cards: Classified as, Identified as, Assessment, Description, Tags; Description splits into sub-groups such as Colour or Layer), a thin rule, then one group per metadata label, alphabetical. A group header has a **master checkbox** (checked, indeterminate or empty), the group name, `2 of 5` when only part of its values is selected, and a chevron. Groups unfold at load while the running total of values stays within 12; the rest start collapsed.
@@ -261,7 +263,7 @@ Common metadata labels for physicochemical analysis:
 
 ### Enabling the Filter Plugin
 
-The metadata filter plugin is a **separate, optional plugin** (an array of two Mirador plugins: the panel and the canvas overlay). Add it alongside other plugins:
+The metadata filter plugin is a **separate, optional plugin** (an array of three Mirador plugins: the button and panel, the canvas overlay, and the count of the annotations panel header). Add it alongside other plugins:
 
 ```typescript
 import Mirador from 'mirador';
@@ -289,14 +291,17 @@ image, live as filters change. Nothing else to register:
 const viewer = Mirador.viewer(config, [scientificAnnotationPlugin, ...metadataFiltersPlugin]);
 ```
 
-It is exported as an array of two Mirador plugins (a Mirador plugin has a single target: the
-filters button attaches to `OpenSeadragonViewer`, the shapes live in `AnnotationsOverlay`).
+It is exported as an array of three Mirador plugins (a Mirador plugin has a single target: the
+filters button attaches to `OpenSeadragonViewer`, the shapes live in `AnnotationsOverlay`, and the
+"Showing N annotations" line of the annotations panel belongs to `WindowSideBarAnnotationsPanel`,
+which now counts the annotations the panel really lists). That count assumes the list is the one
+`scientificAnnotationPlugin` renders: register both plugins together, as above.
 Spread it (`...metadataFiltersPlugin`), the same convention as `miradorImageToolsPlugin`. Passing it unspread only works through `Mirador.viewer`; hosts that build the store and React tree themselves (`createPluggableStore`, `<PluginProvider plugins>`) must spread it. In TypeScript the export is a `MiradorPlugin[]`, so read `.target` on its elements, not on the export. Behaviour:
 
 - Hidden ids are the same ids as the panel's, including multi-target annotations expanded to `id#target-N`.
 - The selected annotation stays drawn, as in the panel.
 - Content Search hits (`searchAnnotations`) are never filtered.
-- Only canvases whose filters are initialized are affected; each canvas uses its own hidden set. Filters are set for the window's current canvas; another visible canvas (book view) keeps the filters last set on it, which can only be changed after navigating to it.
+- Only canvases whose filters are initialized are affected; each canvas uses its own hidden set. In book view the filter panel has one section per visible canvas, so each page is filtered from the same panel.
 - Without `metadataFiltersPlugin`, or while nothing is hidden, the overlay is untouched.
 
 ### Opening From a Content State
@@ -361,7 +366,7 @@ Each entry matches, case-insensitively, a metadata label (in the reader's langua
 
 ### UI Strings
 
-Panel texts are English by default and overridable through `scientificAnnotations.labels` (see [MIRADOR-CONFIGURATION.md](./MIRADOR-CONFIGURATION.md)): `showMore`, `showFewer`, `expandGroup`, `collapseGroup`, `allValuesIn`, `selectedOf`, `only`, `onlyTerm` (must start with `only`, WCAG 2.5.3), `valueCount`, `valueCountOne`, `valueCountLinked`, `valueCountVisible`, `noneHint`, `filterNone` ("Not specified"), `showingOf`, `annotationCount`, `annotationCountOne`, `resetFilters`, `filterButton`, `shownBecauseLinked`, `filterBy`, `removeFilter`, `highlightTerm`, `filterActive`, `filtersEmpty`, and the group captions `classifiedAs`, `identifiedAs`, `assessment`, `description`, `tags`.
+Panel texts are English by default and overridable through `scientificAnnotations.labels` (see [MIRADOR-CONFIGURATION.md](./MIRADOR-CONFIGURATION.md)): `showMore`, `showFewer`, `expandGroup`, `collapseGroup`, `allValuesIn`, `selectedOf`, `only`, `onlyTerm` (must start with `only`, WCAG 2.5.3), `valueCount`, `valueCountOne`, `valueCountLinked`, `valueCountVisible`, `noneHint`, `filterNone` ("Not specified"), `showingOf`, `annotationCount`, `annotationCountOne`, `resetFilters`, `filterButton`, `shownBecauseLinked`, `shownBecauseSelected`, `filterBy`, `removeFilter`, `highlightTerm`, `filterActive`, `filtersEmpty`, and the group captions `classifiedAs`, `identifiedAs`, `assessment`, `description`, `tags`.
 
 ### Disabling Filters for a Specific Window
 

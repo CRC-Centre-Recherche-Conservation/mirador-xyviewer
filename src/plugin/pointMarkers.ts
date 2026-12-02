@@ -4,7 +4,7 @@
  */
 
 import { isCssColour, parseXYWH, pointOf, POINT_SIZE_THRESHOLD, type PointShape } from '../utils/annotationSelectors';
-import type { HiddenLookup, OverlayAnnotationList, OverlayResource } from './overlayChain';
+import { filterLists, type HiddenLookup, type OverlayAnnotationList, type OverlayResource } from './overlayChain';
 
 export interface PointMarkerColors {
   default?: string;
@@ -103,29 +103,20 @@ export function splitPointResources<T extends OverlayAnnotationList>(
   lists: T[],
 ): { areas: T[]; points: PointResource[] } {
   const points: PointResource[] = [];
-  if (!Array.isArray(lists)) return { areas: lists, points };
   const seen = new Set<string>();
-  let changed = false;
-  const areas = lists.map((list) => {
-    const resources = list?.resources;
-    if (!Array.isArray(resources)) return list;
-    const kept = resources.filter((res) => {
-      const id = res?.id;
-      const point = typeof id === 'string' && res.targetId ? safePointOf(res) : null;
-      if (!point) return true;
-      // A repeated id on the same canvas is one marker.
-      const key = markerKey(id as string, res.targetId as string);
-      if (!seen.has(key)) {
-        seen.add(key);
-        points.push({ id: id as string, canvasId: res.targetId as string, point, resource: res });
-      }
-      return false;
-    });
-    if (kept.length === resources.length) return list;
-    changed = true;
-    return Object.create(list, { resources: { value: kept, enumerable: true } }) as T;
+  const areas = filterLists(lists, (res) => {
+    const id = res?.id;
+    const point = typeof id === 'string' && res.targetId ? safePointOf(res) : null;
+    if (!point) return true;
+    // A repeated id on the same canvas is one marker.
+    const key = markerKey(id as string, res.targetId as string);
+    if (!seen.has(key)) {
+      seen.add(key);
+      points.push({ id: id as string, canvasId: res.targetId as string, point, resource: res });
+    }
+    return false;
   });
-  return { areas: changed ? areas : lists, points };
+  return { areas, points };
 }
 
 export type MarkerState = 'default' | 'hovered' | 'selected';
@@ -205,11 +196,3 @@ export function markerSize(
   const size = Math.min(cfg.maxSize, Math.max(cfg.minSize, own));
   return state === 'default' ? size : Math.max(size, cfg.hoverSize);
 }
-
-/**
- * Plugin `config` Mirador merges under the host's: every annotation is drawn from the start
- * (metadata filters are what hide them); a host value wins.
- */
-export const DEFAULT_PLUGIN_CONFIG = {
-  window: { highlightAllAnnotations: true, forceDrawAnnotations: true },
-};

@@ -248,6 +248,54 @@ describe('buildClassificationView hardening', () => {
   });
 });
 
+describe('buildClassificationView links by language', () => {
+  const home = [
+    { id: 'https://x.example/en', format: 'text/html', language: ['en'] },
+    { id: 'https://x.example/fr', format: 'text/html', language: ['fr'] },
+  ];
+
+  it('opens the report written in the reader language', () => {
+    const a = ann([], { homepage: home });
+    expect(buildClassificationView(a, fr).report?.href).toBe('https://x.example/fr');
+    expect(buildClassificationView(a, en).report?.href).toBe('https://x.example/en');
+  });
+
+  it('filters seeAlso by language too', () => {
+    const a = ann([], {
+      seeAlso: [
+        { id: 'https://x.example/d-en.json', language: 'en' },
+        { id: 'https://x.example/d-fr.json', language: 'fr' },
+      ],
+    });
+    expect(buildClassificationView(a, fr).links.map((l) => l.href)).toEqual(['https://x.example/d-fr.json']);
+  });
+
+  it('offers rendering links in the menu', () => {
+    const a = ann([], {
+      homepage: home,
+      rendering: [{ id: 'https://x.example/r.pdf', type: 'Text', format: 'application/pdf', label: { en: ['PDF'] } }],
+    });
+    const v = buildClassificationView(a, fr);
+    expect(v.report?.href).toBe('https://x.example/fr');
+    expect(v.links).toEqual([{ href: 'https://x.example/r.pdf', label: 'PDF' }]);
+  });
+
+  it('does not repeat a file the bodies already present', () => {
+    const a = ann([{ type: 'Dataset', id: 'https://x.example/data.csv', format: 'text/csv' }], {
+      rendering: [{ id: 'https://x.example/data.csv' }, { id: 'https://x.example/r.pdf', label: { en: ['PDF'] } }],
+    });
+    expect(buildClassificationView(a, en).links).toEqual([{ href: 'https://x.example/r.pdf', label: 'PDF' }]);
+  });
+
+  it('lists a URL once even when repeated across properties', () => {
+    const a = ann([], {
+      homepage: [{ id: 'https://x.example/p', format: 'text/html' }],
+      rendering: [{ id: 'https://x.example/p' }],
+    });
+    expect(buildClassificationView(a, en).links).toEqual([]);
+  });
+});
+
 describe('linked annotations of a card', () => {
   it('counts X and its #target-N expansion once and skips empty sources', () => {
     const v = buildClassificationView(

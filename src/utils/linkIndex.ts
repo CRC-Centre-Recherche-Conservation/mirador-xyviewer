@@ -5,29 +5,20 @@
  * No network access: a target that is not loaded stays unresolved.
  */
 
-import type { AnnotationBody, IIIFAnnotation, LocalizedString, SpecificResourceBody } from '../types/iiif';
+import type { AnnotationBody, IIIFAnnotation, SpecificResourceBody } from '../types/iiif';
 import {
-  isChoiceBody,
-  isCompositeBody,
-  isIndependentsBody,
-  isListBody,
+  isItemsBody,
+  MAX_BODY_DEPTH,
   isSpecificResourceBody,
   srLabel,
   srSourceId,
   stringPurposes,
 } from '../types/iiif';
 import type { MiradorState } from '../types/mirador';
-import { normalizeAnnotationResources } from './annotationNormalizer';
+import { normalizeAnnotationResources, manifestCanvases, type CanvasInfo } from './annotationNormalizer';
 import { getLocalizedString, getLocalizedStrings } from './localization';
 import { isValidUrl, metadataPlainText } from './security';
 import { rawLastSegment } from './termFacets';
-
-export interface CanvasInfo {
-  id: string;
-  label?: LocalizedString | string;
-  width?: number;
-  height?: number;
-}
 
 export interface LinkedEntry {
   /** Base id (without `#target-N`). */
@@ -56,9 +47,8 @@ export const baseAnnotationId = (id: string): string => id.replace(TARGET_SUFFIX
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const MAX_DEPTH = 4;
 /** Links read per annotation and rows shown per list: remote JSON is untrusted. */
-export const MAX_LINKS = 500;
+const MAX_LINKS = 500;
 
 /** Every `linking` SpecificResource of a body tree (Choice, Composite, List and Independents included). */
 export function collectLinkingBodies(body: unknown, depth = 0): SpecificResourceBody[] {
@@ -68,7 +58,7 @@ export function collectLinkingBodies(body: unknown, depth = 0): SpecificResource
     if (!isObject(b)) continue;
     if (isSpecificResourceBody(b)) {
       if (stringPurposes(b).includes('linking')) out.push(b);
-    } else if ((isChoiceBody(b) || isCompositeBody(b) || isListBody(b) || isIndependentsBody(b)) && depth < MAX_DEPTH) {
+    } else if (isItemsBody(b) && depth < MAX_BODY_DEPTH) {
       for (const inner of collectLinkingBodies(b.items, depth + 1)) {
         if (out.length >= MAX_LINKS) break;
         out.push(inner);
@@ -92,7 +82,7 @@ export function resolveLinkedAnnotationId(sourceId: string, ids: Iterable<string
 const listedCache = new WeakMap<readonly string[], Map<string, string[]>>();
 
 /** Listed ids grouped by base id (`#target-N` folded), built once per array. */
-export function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
+function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
   let map = listedCache.get(ids);
   if (!map) {
     map = new Map();
@@ -109,39 +99,17 @@ export function listedIdsByBase(ids: readonly string[]): Map<string, string[]> {
 
 export const EMPTY_LINK_INDEX: LinkIndex = { entries: new Map(), forward: new Map(), inverse: new Map(), canvases: [] };
 
-/** Canvases of a manifest (Presentation 3 `items`, Presentation 2 `sequences[].canvases`). */
-const canvasCache = new WeakMap<object, CanvasInfo[]>();
-export function manifestCanvases(manifestJson: unknown): CanvasInfo[] {
-  if (!isObject(manifestJson)) return [];
-  const cached = canvasCache.get(manifestJson);
-  if (cached) return cached;
-  const raw: unknown[] = Array.isArray(manifestJson.items)
-    ? manifestJson.items
-    : Array.isArray(manifestJson.sequences)
-      ? (manifestJson.sequences as unknown[]).flatMap((s) => (isObject(s) && Array.isArray(s.canvases) ? s.canvases : []))
-      : [];
-  const out: CanvasInfo[] = [];
-  for (const c of raw) {
-    if (!isObject(c)) continue;
-    const id = typeof c.id === 'string' ? c.id : typeof c['@id'] === 'string' ? c['@id'] : '';
-    if (!id) continue;
-    out.push({
-      id,
-      label: c.label as CanvasInfo['label'],
-      width: typeof c.width === 'number' ? c.width : undefined,
-      height: typeof c.height === 'number' ? c.height : undefined,
-    });
-  }
-  canvasCache.set(manifestJson, out);
-  return out;
+/** Base ids the `linking` bodies of a body tree point to, in order and without duplicates. */
+export function linkedBaseIds(body: unknown): string[] {
+  return [...new Set(collectLinkingBodies(body).map((b) => baseAnnotationId(srSourceId(b))).filter(Boolean))];
 }
 
-/** Linked base ids of one annotation, in order and without duplicates. */
+/** Linked base ids of one annotation (cached per resource). */
 const linksOfCache = new WeakMap<object, string[]>();
 function linksOf(resource: IIIFAnnotation): string[] {
   const cached = linksOfCache.get(resource);
   if (cached) return cached;
-  const ids = [...new Set(collectLinkingBodies(resource.body).map((b) => baseAnnotationId(srSourceId(b))).filter(Boolean))];
+  const ids = linkedBaseIds(resource.body);
   linksOfCache.set(resource, ids);
   return ids;
 }
@@ -271,7 +239,8 @@ export interface LinkRowEnv {
 }
 
 const ID_TAIL = 12;
-const idTail = (id: string): string => `…${id.slice(-ID_TAIL)}`;
+/** Short readable tail of an id, for annotations without a title. */
+export const idTail = (id: string): string => `…${id.slice(-ID_TAIL)}`;
 
 /** Localized value(s) of the metadata entry named `label` (case-insensitive), '' when absent. */
 export function metadataValue(resource: IIIFAnnotation | undefined, label: string, prefs: string[]): string {
@@ -285,7 +254,7 @@ export function metadataValue(resource: IIIFAnnotation | undefined, label: strin
   return '';
 }
 
-export function canvasLabelOf(canvases: CanvasInfo[], canvasId: string | undefined, prefs: string[]): string {
+function canvasLabelOf(canvases: CanvasInfo[], canvasId: string | undefined, prefs: string[]): string {
   if (!canvasId) return '';
   const c = canvases.find((x) => x.id === canvasId);
   return getLocalizedString(c?.label, prefs) || rawLastSegment(canvasId) || canvasId;
@@ -308,8 +277,8 @@ export function buildLinkRows(bodies: SpecificResourceBody[], env: LinkRowEnv): 
     const ownLabel = getLocalizedString(srLabel(body), prefs);
     const listedHere = listedIdsByBase(canvasAnnotationIds).get(base);
     const entry = index.entries.get(base);
-    // Listed under this page, but only "here" when its own target is this canvas.
-    const here = listedHere && (!entry || !canvasId || entry.canvasId === canvasId) ? (listedHere.find((id) => id === base) ?? listedHere[0]) : undefined;
+    // Listed in this panel: selectable here, whatever canvas its own target names.
+    const here = listedHere ? (listedHere.find((id) => id === base) ?? listedHere[0]) : undefined;
     const common = (annotationId: string | undefined, target: IIIFAnnotation | undefined) => ({
       key: base,
       n: rows.length + 1,

@@ -5,8 +5,7 @@
  */
 
 import type { IIIFAnnotation } from '../types/iiif';
-import { parsePoint, parseXYWH, DEFAULT_POINT_RADIUS } from '../utils/annotationSelectors';
-import { svgBounds } from './SelectionHighlightPlugin';
+import { parsePoint, parseXYWH, svgBounds, DEFAULT_POINT_RADIUS } from '../utils/annotationSelectors';
 
 export type Box = [number, number, number, number];
 
@@ -50,10 +49,12 @@ export function unionBox(boxes: Box[]): Box | null {
   return [x1, y1, x2 - x1, y2 - y1];
 }
 
-/** Where the canvas sits in Mirador's world (canvas pixels; non-zero in book view). */
+/** Where the canvas sits in Mirador's world (non-zero origin in book view). */
 export interface WorldOffset {
   x: number;
   y: number;
+  /** Factor Mirador applies to the canvas pixels in the world (book view of unequal canvases); 1 when absent. */
+  scale?: number;
 }
 
 /** Mirador viewport: `x`/`y` is the view centre in world pixels, `zoom` is 1 / visible world width. */
@@ -63,18 +64,30 @@ export interface ViewportState {
   zoom: number;
 }
 
+/** `box` in world pixels, widened by `margin` (fraction of its size) on each side. */
+export function worldBox(box: Box, offset: WorldOffset, margin = 0.1): Box {
+  const k = offset.scale ?? 1;
+  return [
+    offset.x + (box[0] - box[2] * margin) * k,
+    offset.y + (box[1] - box[3] * margin) * k,
+    box[2] * k * (1 + 2 * margin),
+    box[3] * k * (1 + 2 * margin),
+  ];
+}
+
 /**
  * Viewport that shows `box` with `margin` (fraction of its size) on each side. The zoom is
  * capped at `maxZoom` so the viewer does not re-clamp it and shift the centre.
  */
 export function frameBox(box: Box, offset: WorldOffset, aspect: number, margin = 0.1, maxZoom?: number): ViewportState {
-  const w = box[2] * (1 + 2 * margin);
-  const h = box[3] * (1 + 2 * margin);
+  const k = offset.scale ?? 1;
+  const w = box[2] * k * (1 + 2 * margin);
+  const h = box[3] * k * (1 + 2 * margin);
   const visibleWidth = Math.max(w, h * aspect);
   const zoom = visibleWidth > 0 ? 1 / visibleWidth : 1;
   return {
-    x: offset.x + box[0] + box[2] / 2,
-    y: offset.y + box[1] + box[3] / 2,
+    x: offset.x + (box[0] + box[2] / 2) * k,
+    y: offset.y + (box[1] + box[3] / 2) * k,
     zoom: maxZoom !== undefined && maxZoom > 0 ? Math.min(zoom, maxZoom) : zoom,
   };
 }
@@ -84,10 +97,12 @@ export function panIfOutOfView(box: Box, offset: WorldOffset, view: ViewportStat
   if (!(view.zoom > 0) || !(aspect > 0)) return null;
   const halfW = 1 / view.zoom / 2;
   const halfH = halfW / aspect;
-  const x1 = offset.x + box[0];
-  const y1 = offset.y + box[1];
-  const inside =
-    x1 >= view.x - halfW && x1 + box[2] <= view.x + halfW && y1 >= view.y - halfH && y1 + box[3] <= view.y + halfH;
+  const k = offset.scale ?? 1;
+  const x1 = offset.x + box[0] * k;
+  const y1 = offset.y + box[1] * k;
+  const w = box[2] * k;
+  const h = box[3] * k;
+  const inside = x1 >= view.x - halfW && x1 + w <= view.x + halfW && y1 >= view.y - halfH && y1 + h <= view.y + halfH;
   if (inside) return null;
-  return { x: x1 + box[2] / 2, y: y1 + box[3] / 2, zoom: view.zoom };
+  return { x: x1 + w / 2, y: y1 + h / 2, zoom: view.zoom };
 }

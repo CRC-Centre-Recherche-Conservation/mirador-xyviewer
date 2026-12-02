@@ -38,7 +38,6 @@ import {
 } from '../services/datasetAuth';
 import type { DatasetAuthHandler } from '../services/datasetAuth';
 import { datasetCache } from '../services/datasetCache';
-import { isValidUrl } from '../utils/security';
 import { parseXyReading } from '../utils/xyReading';
 import { hasExtension, resolveDownloadName, sanitizeFileName } from '../utils/downloadName';
 import { getLocalizedString } from '../utils/localization';
@@ -313,8 +312,9 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
   const handleFetch = useCallback(async () => {
     if (!validation.valid) {
-      setError(DATASET_ERROR_MESSAGES['invalid-url']);
-      setErrorReason('invalid-url');
+      const reason = validation.reason ?? 'invalid-url';
+      setError(DATASET_ERROR_MESSAGES[reason]);
+      setErrorReason(reason);
       setStatus('error');
       return;
     }
@@ -488,7 +488,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // proprietary): the latter is not an error — we say so and link to the
   // resource itself (the annotation's seeAlso links are rendered above).
   if (!validation.valid) {
-    if (isValidUrl(body.id)) {
+    if (validation.reason === 'unsupported-format') {
       return (
         <Box sx={{ my: 1 }}>
           <Alert severity="warning" sx={{ py: 0.5 }}>

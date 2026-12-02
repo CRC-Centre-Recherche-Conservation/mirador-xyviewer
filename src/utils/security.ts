@@ -86,9 +86,15 @@ export function decodeEntities(text: string): string {
   });
 }
 
-/** Whether a string looks like it carries markup (a tag, comment or closing tag). */
+// A complete tag: a name ended by `>`, `/` or white space (`<Sn, Cu>` is prose).
+// `[^<>]*` cannot cross another `<`, so attempts never overlap (linear).
+const COMPLETE_TAG = /<\/?[a-z][a-z0-9-]*(?:[\s/][^<>]*)?>/i;
+
+/** Whether a string carries markup: a complete tag or a closed comment. A lone `<` in prose is text. */
 export function looksLikeMarkup(text: string): boolean {
-  return /<[a-z!/]/i.test(text);
+  if (COMPLETE_TAG.test(text)) return true;
+  const open = text.indexOf('<!--');
+  return open !== -1 && text.indexOf('-->', open + 4) !== -1;
 }
 
 /**

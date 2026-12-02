@@ -77,8 +77,7 @@ describe('body facets', () => {
   });
 
   it('keeps an annotation with one selected value among several', () => {
-    filtersStore.initializeFromAnnotations(W, C, all, false, ['en']);
-    filtersStore.setInheritLinked(W, C, false);
+    filtersStore.initializeFromAnnotations(W, C, all, false, ['en'], { extendToLinked: false });
     filtersStore.toggleFacet(W, C, CLASS, 'u:lapis', 'only');
     expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['C']));
   });
@@ -127,10 +126,7 @@ describe('linked annotations', () => {
   beforeEach(() => filtersStore.initializeFromAnnotations(W, C, all, false, ['en']));
 
   it('is on by default and extends the body groups to the filterable annotations', () => {
-    expect(filtersStore.getInheritLinked(W, C)).toBe(true);
     const group = filtersStore.getGroups(W, C).find((g) => g.key === CLASS)!;
-    expect(group.inherits).toBe(true);
-    expect([group.appliesTo, group.appliesToLinked]).toEqual([2, 2]);
     expect(group.values.get('u:lapis')).toMatchObject({ count: 1, linkedCount: 1 });
     expect(group.values.get(NONE_KEY)?.count).toBe(1); // E
   });
@@ -162,23 +158,13 @@ describe('linked annotations', () => {
     expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['R']));
   });
 
-  it('filters only the carriers when switched off', () => {
-    filtersStore.setInheritLinked(W, C, false);
+  it('filters only the carriers when the host opts out', () => {
+    filtersStore.initializeFromAnnotations(W, C, all, true, ['en'], { extendToLinked: false });
     filtersStore.toggleFacet(W, C, CLASS, 'u:lapis', 'only');
     expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['C']));
     const group = filtersStore.getGroups(W, C).find((g) => g.key === CLASS)!;
-    expect([group.appliesTo, group.appliesToLinked]).toEqual([2, 0]);
     expect(group.values.has(NONE_KEY)).toBe(false);
-    // Turned on after the filter was set: the annotations nobody cites are not selected by it.
-    filtersStore.setInheritLinked(W, C, true);
-    expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['C', 'D']));
-  });
-
-  it('remembers a deselected None across the switch', () => {
-    filtersStore.toggleFacet(W, C, CLASS, 'u:lapis', 'only');
-    filtersStore.setInheritLinked(W, C, false);
-    filtersStore.setInheritLinked(W, C, true);
-    expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['C', 'D', 'E']));
+    expect(group.values.get('u:lapis')).toMatchObject({ count: 1, linkedCount: 0 });
   });
 
   it('folds #target-N ids to the annotation the body cites', () => {
@@ -202,13 +188,13 @@ describe('toggleFacet', () => {
   beforeEach(() => filtersStore.initializeFromAnnotations(W, C, all, false, ['en']));
 
   it('toggles one value and notifies the change of the hidden set', () => {
+    filtersStore.initializeFromAnnotations(W, C, all, true, ['en'], { extendToLinked: false });
     const events: string[] = [];
     const off = filtersStore.subscribe((e) => events.push(e.type));
-    filtersStore.setInheritLinked(W, C, false);
     filtersStore.toggleFacet(W, C, 'meta:technique', 'xrf');
     off();
     expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['D', 'E']));
-    expect(events).toEqual(['update-hidden', 'update-hidden']);
+    expect(events).toEqual(['update-hidden']);
     filtersStore.toggleFacet(W, C, 'meta:technique', 'xrf');
     expect(filtersStore.getHiddenAnnotationIds(W, C).size).toBe(0);
   });

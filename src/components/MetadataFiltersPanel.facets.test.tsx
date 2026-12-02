@@ -62,10 +62,12 @@ describe('panel with body facets', () => {
   it('has no reader control for linked annotations; the host option drives it', () => {
     renderPanel();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(filtersStore.getInheritLinked(W, C)).toBe(true);
+    filtersStore.toggleFacet(W, C, 'body:classifying', 'u:lapis', 'only');
+    expect(filtersStore.getHiddenAnnotationIds(W, C)).toEqual(new Set(['raman']));
     filtersStore.clearFilters(W, C);
     filtersStore.initializeFromAnnotations(W, C, annotations, false, ['en'], { extendToLinked: false });
-    expect(filtersStore.getInheritLinked(W, C)).toBe(false);
+    filtersStore.toggleFacet(W, C, 'body:classifying', 'u:lapis', 'only');
+    expect(filtersStore.getHiddenAnnotationIds(W, C).size).toBe(0);
   });
 
   it('filters through the checkboxes and reports the hidden set', () => {
@@ -169,6 +171,17 @@ describe('panel with body facets', () => {
     expect(screen.getAllByText(/^tag \d$/)).toHaveLength(10);
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(screen.getAllByText(/^tag \d$/)).toHaveLength(8);
+  });
+
+  it('offers no "show more" or "show fewer" when no value is folded away', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, body: [term('tagging', `u:t${i}`, `tag ${i}`)] }));
+    filtersStore.clearFilters(W, C);
+    filtersStore.initializeFromAnnotations(W, C, many, false, ['en']);
+    render(<MetadataFiltersPanel windowId={W} canvasId={C} annotations={many} embedded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Only tag 0' }));
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^tag \d+$/)).toHaveLength(12);
   });
 
   it('unfolds groups while their values fit the budget of 12', () => {

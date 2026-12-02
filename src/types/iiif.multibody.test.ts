@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isCompositeBody, isListBody, isIndependentsBody, type AnnotationBody } from './iiif';
+import { isCompositeBody, isListBody, isIndependentsBody, isItemsBody, type AnnotationBody } from './iiif';
 
 describe('multiplicity body guards', () => {
   const make = (type: string, items?: unknown) => ({ type, items }) as unknown as AnnotationBody;
@@ -16,5 +16,13 @@ describe('multiplicity body guards', () => {
     expect(isIndependentsBody(make('Choice', []))).toBe(false);
     expect(isCompositeBody(make('Composite', 'x'))).toBe(false);
     expect(isListBody(make('List'))).toBe(false);
+  });
+
+  it('isItemsBody matches every container with array items, nothing else', () => {
+    for (const t of ['Choice', 'Composite', 'List', 'Independents']) {
+      expect(isItemsBody(make(t, []))).toBe(true);
+      expect(isItemsBody(make(t, 'x'))).toBe(false);
+    }
+    expect(isItemsBody(make('TextualBody', []))).toBe(false);
   });
 });

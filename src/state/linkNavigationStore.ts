@@ -3,6 +3,8 @@
  * Module-level singleton with subscribe, like the other plugin stores.
  */
 
+import { baseAnnotationId } from '../utils/linkIndex';
+
 export interface LinkOrigin {
   /** Id of the origin annotation as listed on its canvas. */
   annotationId: string;
@@ -28,8 +30,6 @@ const EMPTY: LinkNavigationState = { stack: [], reached: false };
 /** Oldest origins are dropped past this depth. */
 export const MAX_STACK = 50;
 
-const baseId = (id: string): string => id.replace(/#target-\d+$/, '');
-
 class LinkNavigationStore {
   private states = new Map<string, LinkNavigationState>();
   private listeners = new Set<LinkNavigationListener>();
@@ -39,10 +39,10 @@ class LinkNavigationStore {
     return this.states.get(windowId) ?? EMPTY;
   }
 
-  /** Records that the reader follows a link from `from` to `to`. */
-  push(windowId: string, from: LinkOrigin, to: LinkOrigin): void {
+  /** Records that the reader follows a link from `from` to `to`; `reached` when `to` is already selected. */
+  push(windowId: string, from: LinkOrigin, to: LinkOrigin, reached = false): void {
     const s = this.get(windowId);
-    this.set(windowId, { stack: [...s.stack, from].slice(-MAX_STACK), current: to, reached: false });
+    this.set(windowId, { stack: [...s.stack, from].slice(-MAX_STACK), current: to, reached });
   }
 
   /** Takes the last origin off the stack; it becomes the move's destination. */
@@ -85,7 +85,7 @@ class LinkNavigationStore {
     const s = this.get(windowId);
     const current = s.current;
     if (!current || s.stack.length === 0) return;
-    const onTarget = !!selectedId && baseId(selectedId) === baseId(current.annotationId);
+    const onTarget = !!selectedId && baseAnnotationId(selectedId) === baseAnnotationId(current.annotationId);
     if (!s.reached) {
       if (onTarget) this.set(windowId, { ...s, reached: true });
       return;

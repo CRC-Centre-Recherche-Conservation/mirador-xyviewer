@@ -17,6 +17,9 @@ import {
   registerAnnotationAdapter,
   ANNOTATION_ADAPTERS,
   isContentSearchResponse,
+  manifestCanvases,
+  manifestLinks,
+  refId,
   type AnnotationAdapter,
 } from './annotationNormalizer';
 import {
@@ -861,5 +864,46 @@ describe('normalizer keeps link language', () => {
       items: [{ id: 'a', type: 'Annotation', target: 'c', body: { type: 'TextualBody', value: 'x' }, homepage: [{ id: 'https://x.org/fr', type: 'Text', language: ['fr'] }] }],
     });
     expect((a.homepage as Array<{ language?: string[] }>)[0].language).toEqual(['fr']);
+  });
+});
+
+describe('manifestCanvases', () => {
+  it('reads Presentation 3 and 2 canvases', () => {
+    const v3 = { items: [{ id: 'c1', label: { en: ['one'] }, width: 1, height: 2 }, 'junk', { type: 'Canvas' }] };
+    expect(manifestCanvases(v3)).toEqual([{ id: 'c1', label: { en: ['one'] }, width: 1, height: 2 }]);
+    const v2 = { sequences: [{ canvases: [{ '@id': 'c1', label: 'one', width: 10, height: 20 }] }] };
+    expect(manifestCanvases(v2)).toEqual([{ id: 'c1', label: 'one', width: 10, height: 20 }]);
+    expect(manifestCanvases(undefined)).toEqual([]);
+  });
+
+  it('caches per manifest object', () => {
+    const m = { items: [{ id: 'c1' }] };
+    expect(manifestCanvases(m)).toBe(manifestCanvases(m));
+  });
+});
+
+describe('refId', () => {
+  it('reads `@id` or `id` from an object, or a string as is', () => {
+    expect(refId({ id: 'a' })).toBe('a');
+    expect(refId({ '@id': 'b' })).toBe('b');
+    expect(refId('c')).toBe('c');
+    expect(refId({ id: 3 })).toBeUndefined();
+    expect(refId(null)).toBeUndefined();
+  });
+
+  it('falls back to `id` when `@id` is not a string', () => {
+    expect(refId({ '@id': { nested: true }, id: 'a' })).toBe('a');
+    expect(refId({ '@id': 'b', id: 'a' })).toBe('b');
+  });
+});
+
+describe('manifestLinks', () => {
+  it('returns object entries as an array, from a single value or a list', () => {
+    expect(manifestLinks({ homepage: { id: 'a' } }, 'homepage')).toEqual([{ id: 'a' }]);
+    expect(manifestLinks({ related: [{ '@id': 'r' }, 'str', null] }, 'related')).toEqual([{ '@id': 'r' }]);
+  });
+  it('is empty for a missing property or a non-object manifest', () => {
+    expect(manifestLinks({}, 'seeAlso')).toEqual([]);
+    expect(manifestLinks(null, 'rendering')).toEqual([]);
   });
 });
