@@ -64,6 +64,15 @@ export function classifyError(error: unknown): DatasetErrorReason {
   return 'unknown';
 }
 
+/** User-facing message for a failed download (a cause of its own: the file is not displayed). */
+export function downloadFailureMessage(error: unknown): string {
+  if ((error as { authRequired?: boolean } | undefined)?.authRequired) return 'You do not have access to this file.';
+  const reason = classifyError(error);
+  if (reason === 'too-large') return 'This file is too large to download here.';
+  if (reason === 'unknown') return 'This file could not be downloaded.';
+  return DATASET_ERROR_MESSAGES[reason];
+}
+
 /** Log one dataset failure (see {@link logFailure}). */
 export function logDatasetFailure(url: string, reason: DatasetErrorReason, error: unknown): void {
   logFailure('dataset failed to load', {

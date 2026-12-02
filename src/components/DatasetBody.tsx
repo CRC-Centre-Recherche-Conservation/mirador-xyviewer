@@ -28,7 +28,8 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { DatasetBody as DatasetBodyType, LocalizedString } from '../types/iiif';
 import type { SpectrumData, FetchStatus, DatasetRequestOptions, DatasetErrorReason } from '../types/dataset';
-import { DATASET_ERROR_MESSAGES, isRetryable } from '../services/datasetErrors';
+import { DATASET_ERROR_MESSAGES, downloadFailureMessage, isRetryable } from '../services/datasetErrors';
+import { isValidUrl } from '../utils/security';
 import { logFailure } from '../utils/userFacingError';
 import { fetchDataset, fetchDatasetFile, abortFetch, validateDatasetUrl, datasetCacheKey } from '../services/datasetFetcher';
 import {
@@ -253,6 +254,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   const [authRequired, setAuthRequired] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [failedDownload, setFailedDownload] = useState<{ url: string; message: string } | null>(null);
 
   const mountedRef = useRef(true);
   const urlRef = useRef(body.id);
@@ -284,6 +286,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
   // Check cache on mount
   useEffect(() => {
+    setFailedDownload(null);
     silentTriedRef.current = false; // a different dataset gets its own silent attempt
     const cached = datasetCache.get(cacheKey);
     if (cached) {
@@ -416,11 +419,18 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // reload.) The download itself rides a fresh <a download> so it is never popup-blocked.
   // The raw file of an xyReading `derivedFrom` rides the same path and the same sign-in.
   const downloadWithAuth = useCallback(async (url: string, fallbackName?: string, label?: string) => {
+    const bodyKey = cacheKey;
+    const reportFailure = (err: unknown) => {
+      if (!mountedRef.current || urlRef.current !== bodyKey) return;
+      setFailedDownload({ url, message: downloadFailureMessage(err) });
+    };
+    setFailedDownload(null);
     try {
       await triggerDownload(url, fallbackName, label);
     } catch (err) {
       if (!(err as { authRequired?: boolean }).authRequired || !authHandler) {
         logFailure('dataset resource could not be opened', { url, error: err });
+        reportFailure(err);
         return;
       }
       setSigningIn(true);
@@ -433,11 +443,12 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
         await triggerDownload(url, fallbackName, label);
       } catch (signInErr) {
         logFailure('dataset resource could not be opened after sign-in', { url, error: signInErr });
+        reportFailure(signInErr);
       } finally {
         if (mountedRef.current) setSigningIn(false);
       }
     }
-  }, [triggerDownload, authHandler, body]);
+  }, [triggerDownload, authHandler, body, cacheKey]);
 
   const handleOpenResource = useCallback(() => {
     const ext = RAW_EXTENSIONS[body.format ?? ''] ?? '';
@@ -470,6 +481,23 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
     </Link>
   ) : null;
 
+  // The browser itself can often open what a script may not read (size cap, no CORS).
+  const downloadNotice = failedDownload ? (
+    <Alert severity="warning" sx={{ py: 0, mt: 0.5 }}>
+      <Typography variant="body2">
+        {failedDownload.message}
+        {isValidUrl(failedDownload.url) && (
+          <>
+            {' '}
+            <Link href={failedDownload.url} target="_blank" rel="noopener noreferrer">
+              Open the file directly
+            </Link>
+          </>
+        )}
+      </Typography>
+    </Alert>
+  ) : null;
+
   const toggleExpanded = useCallback(() => {
     setExpanded(prev => !prev);
   }, []);
@@ -500,6 +528,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
               {rawLink && <> {rawLink}</>}
             </Typography>
           </Alert>
+          {downloadNotice}
         </Box>
       );
     }
@@ -590,6 +619,8 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
         {status !== 'success' && rawLink}
       </Box>
+
+      {downloadNotice}
 
       {/* Collapsible plot area */}
       <Collapse in={expanded && status === 'success' && data !== null}>

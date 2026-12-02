@@ -56,6 +56,15 @@ describe('DatasetBody', () => {
     expect(screen.getByRole('button', { name: /open resource/i })).toBeInTheDocument();
   });
 
+  it('shows a failed download with a direct link', async () => {
+    vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'x' });
+    vi.mocked(fetchDatasetFile).mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<DatasetBody body={{ ...body, format: 'application/octet-stream' }} />);
+    fireEvent.click(screen.getByRole('button', { name: /open resource/i }));
+    const link = await screen.findByRole('link', { name: /open the file directly/i });
+    expect(link).toHaveAttribute('href', body.id);
+  });
+
   it('opens the resource via an <a download> click (not window.open) so popup blockers allow it', async () => {
     vi.mocked(validateDatasetUrl).mockReturnValue({ valid: false, reason: 'unsupported-format', error: 'Unsupported MIME type' });
     vi.mocked(fetchDatasetFile).mockResolvedValue({ blob: new Blob(['x'], { type: 'text/csv' }), filename: '' });
