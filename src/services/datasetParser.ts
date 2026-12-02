@@ -73,7 +73,6 @@ function normalizeSpaceSeparated(content: string): string {
       // Replace any sequence of whitespace (spaces, tabs) with a single tab
       return trimmed.replace(/\s+/g, '\t');
     })
-    .filter(line => line.length > 0)
     .join('\n');
 }
 
@@ -251,7 +250,7 @@ export function parseDataset(
 
   const result = Papa.parse<string[]>(processedContent, {
     delimiter,
-    skipEmptyLines: true,
+    skipEmptyLines: false, // CSV on the Web counts blank lines in headerRowCount
     dynamicTyping: false, // We'll handle conversion ourselves for better control
   });
 
@@ -259,7 +258,8 @@ export function parseDataset(
     console.warn('CSV parsing warnings:', result.errors);
   }
 
-  const rows = result.data;
+  const isBlank = (row: string[]): boolean => row.length === 1 && row[0] === '';
+  const rows = result.data.filter(row => !isBlank(row));
   if (rows.length < 1) {
     throw new Error('Dataset is empty');
   }
@@ -268,7 +268,10 @@ export function parseDataset(
   // headerRowCount replaces the sniffing; otherwise skip the non-numeric rows at the start
   // (headers can be on line 1, 2, or 3).
   let lastHeaderIndex = -1;
-  const declaredHeaders = dialect?.headerRowCount;
+  const declaredRows = dialect?.headerRowCount;
+  // Declared header rows that carry text, once blank lines are left out.
+  const declaredHeaders =
+    declaredRows === undefined ? undefined : result.data.slice(0, declaredRows).filter(row => !isBlank(row)).length;
   if (declaredHeaders !== undefined && declaredHeaders < rows.length) {
     lastHeaderIndex = declaredHeaders - 1;
   } else {

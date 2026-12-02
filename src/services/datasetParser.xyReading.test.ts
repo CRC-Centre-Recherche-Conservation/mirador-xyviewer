@@ -142,6 +142,15 @@ describe('parseDataset with xyReading', () => {
       expect(numeric.xLabel).toBe('1');
     });
 
+    it.each([
+      [',', 'title\n\nx,y\n1,2\n2,3'],
+      [' ', 'my  title\n\nx y\n1 2\n2 3'],
+    ])('counts blank lines in headerRowCount (separator %j)', (_sep, csv) => {
+      const d = parse(csv, R({ dialect: { headerRowCount: 3 } }));
+      expect(d.xLabel).toBe('x');
+      expect(d.xValues).toEqual([1, 2]);
+    });
+
     it('falls back to sniffing when headerRowCount exceeds the file', () => {
       expect(parse('x,y\n1,2', R({ dialect: { headerRowCount: 50 } })).xValues).toEqual([1]);
     });
