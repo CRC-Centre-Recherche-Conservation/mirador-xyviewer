@@ -1,3 +1,118 @@
+# [2.0.0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/compare/v1.1.0...v2.0.0) (2026-12-02)
+
+* feat(deps)!: require Mirador 4.2.2+, support MUI 9 and Plotly 4 ([182cc2b](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/182cc2b4c90fb9983055f0a857f8060a033dfd7a))
+* feat(filters)!: build filter facets from annotation bodies ([09797c8](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/09797c80ad84d91e47b75a0c5fe6695662aea198))
+* feat(filters)!: hide filtered annotations on the canvas ([5f071e8](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/5f071e8e0092b5e3bbc1ff9742cafdcf24c6ef20)), closes [#39](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/39)
+
+### Bug Fixes
+
+* accept CSS colour keywords that contain "url" or "var" ([f851d7f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/f851d7f62b518d3c1791578adbcbb01d0a5b3456))
+* apply filters initialized before the point markers subscribe ([ca7737c](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/ca7737c5ca880d27c22904e03349be285a90c103))
+* **build:** keep React, MUI, OpenSeadragon and other host dependencies out of the bundle ([a231bde](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/a231bdee8dcfde28175b2995ff26874bd5a9990b))
+* chain wrap plugins that share a Mirador target ([40ad884](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/40ad884acd78c6ea79b9b31668cc9cc9904c92ac))
+* clear the back link after following a link to the selected annotation ([2ba9e03](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/2ba9e033211672370ac8a57e3a8d20426f66915d))
+* contain plugin rendering errors so one malformed annotation cannot take down a window ([41b38b0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/41b38b0bf7f369dc7eea7a45aea860375a0cfea1))
+* count blank lines in the declared header rows ([bd88c6c](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/bd88c6ceb16a24c4f70f9f066ee31f0957468c16))
+* derive the canvas scale on Mirador builds without canvasScale ([10cd6d4](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/10cd6d4855898348b9215de4514a280600f10426))
+* do not repeat a body's file in the classification card menu ([c7e0e8f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c7e0e8f3868bcc0e0ece06edc4e1cbd4ed1bcb15))
+* do not repeat body files under linked resources ([9426b2e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/9426b2e11ed00744ec92678d5cb0b80d0338e840))
+* drop the polled viewer when the window changes ([74ca15e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/74ca15eb7e866c368d501533ca1f543f4be60ac8))
+* filter classification card links by language and list rendering links ([7d988eb](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/7d988eb29aefbc132e3b21af9b3a43248f601f00))
+* **filters:** announce a partly selected group on MUI 7 ([0783ec9](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/0783ec92431867f4df62f50e615bf1f4d1b5b9e4))
+* **filters:** count only the listed annotations in the panel header ([ec00851](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/ec00851d83c2230d8f16a59cddf9ed45e77a76ad))
+* **filters:** filter the annotations of both pages in book view ([0ae2ac6](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/0ae2ac6ea725ba6c0c0de03aa20bcab394d05bf5))
+* **filters:** forget the filter scopes of closed windows ([3c7fa0e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/3c7fa0ea9156dafe2e3c600445f30bf0f8749b21))
+* **filters:** hide shapes whose annotation is listed on another canvas ([49bf701](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/49bf701021fa0120dca207d86eb5c4948c059361))
+* **filters:** hide the "show more" button when no value is folded ([6e97b92](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/6e97b9292fa4fb4b171b243558fe187a36c9aef7))
+* **filters:** keep the hidden-count badge after changing canvas ([c61a68f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c61a68fc984a354172f277a82ef8a430fa781e18))
+* frame a linked zone on its own canvas ([2d98f66](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/2d98f6697e55e92fe24211482171742f2ad321cd))
+* frame linked zones with the viewer's own fit ([2bab8f8](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/2bab8f8ddc6f9a946e997c4e2fae2b1756aecbe9))
+* harden link language matching and failure logging ([ee9e395](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/ee9e3954527d3b7bbf4e59b61a9ace8ec936bca8))
+* ignore malformed link types and labels ([32254b4](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/32254b40d193e1678eb10163646045c0f77b1cae))
+* keep looking for the viewer until point markers can be placed ([e5ff90f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/e5ff90fb3ca0bdbb17014d0da2c3721293bd9eb1))
+* keep point markers usable with Mirador's display rules ([873c940](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/873c9400448e4a07de001d8c237c5b4457b49806))
+* keep texts in different languages that declare no purpose ([dc252a6](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/dc252a6d7b17402808a2eda578f0c1f269e98796))
+* keep the link to a file the card does not show ([f4159a4](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/f4159a4f6e8b0c515d0f8ebe4076e505fe71f88c))
+* **mirador-auth:** append origin to the IIIF Auth 1.0 login service URL ([c9fb711](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c9fb711c0eb0c4dafbf480e1da3d0b849686ceed)), closes [#70](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/70)
+* **mirador-auth:** never re-request annotation pages embedded in a manifest ([d74a0c1](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/d74a0c1bc92b94a8b371bd26af097cd46e8514c3))
+* **normalizer:** index annotation resources in a prototype-less object ([4ed7bcb](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/4ed7bcb92fdf23289843d6d3f90fcad3e291e77b))
+* **normalizer:** map v2 SpecificResource, purpose, Dataset extras, Choice selectors and oa: motivations ([c0cb190](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c0cb1909c9d4877a182f9b4038bc56e6ca6242c0)), closes [#76](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/76)
+* **normalizer:** read id when [@id](https://github.com/id) is not a string ([0a949cb](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/0a949cbd74723ed31100b48740eed4348c6b4741))
+* open a linked annotation on the canvas that lists it ([476bf50](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/476bf50c728e5991fc617987b0697f97bedde20f))
+* open the place a content state points to inside its manifest ([5e9af8f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/5e9af8f58271b7a895b8c8c57d6c2ce934e6db23))
+* pass annotation labels from the Mirador config to body renderers ([ee40918](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/ee40918f22f8a31717bd10e355117348c7657919))
+* pass language-filtered links through the whole wrap chain ([999b213](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/999b213f2a0454c2077e7b8b2c0d4ced2ce52314))
+* read hovered annotations from the window state ([da7d94d](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/da7d94d4e1a85015b8b8b636407b49737cd510a8))
+* read the canvas of a zone from its own target ([69f4962](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/69f49620820883b4518b45cd7c4f5ece4ef4660e))
+* render nested Choice bodies as deep as the body model reads them ([72071a8](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/72071a88d52255be4f3bcdf2206cd78f7b752f9b))
+* sanitize markup in text bodies without a format ([c1a7d65](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c1a7d65217c02d6cef1c6f038e05afd985d55505))
+* scale linked-zone framing by the canvas scale in book view ([95f6ea4](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/95f6ea467b077789be942601d377175fac21c492))
+* **security:** bound the points read from one SVG path command ([1018b6c](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/1018b6cc930f30a8c65aa96b38bef4e4b815cf1f))
+* **security:** read the last IRI segment in linear time ([1631538](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/1631538b09699965adc43e7e7031b7562593694c))
+* **security:** require a tag name boundary to treat a value as markup ([7f6f0e7](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/7f6f0e7db011563b05715e094ee0a774176362f4))
+* **security:** sanitize annotation HTML and stop double-escaping plain text ([1e73b6e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/1e73b6ede5fffdf5fdcddb056b15ff68dded9368)), closes [#71](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/71)
+* **security:** strip tags in sanitizeText until the text is stable ([54bdd37](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/54bdd37da31f6191884f85a50bfb22f302dff7df))
+* **security:** strip tags in sanitizeText with a linear scan ([dcb7bcd](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/dcb7bcda1266b6fe999775a8bb2f0cbf00555fd8))
+* **security:** treat only complete tags as markup in metadata values ([e963cd0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/e963cd019c9ce3ed22cc7fa78ad783a5e58784b9))
+* select a linked annotation in place when it is listed in the current panel ([8619f37](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/8619f373da4328e70c9ffc4956ce56fa2ae5aa26))
+* show failed downloads with a direct link ([93523e7](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/93523e7ab9cf46c36ab22f4fe5904ccf45e70e30))
+* **transformer:** apply the display pass to annotation pages embedded in manifests ([53ba8f0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/53ba8f0497014a470d594ea39ca54c9fbc1a1038)), closes [#75](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/75)
+* **transformer:** handle WADM selector arrays, PointSelector, SVG polygons and pixel: fragments ([b496fe6](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/b496fe6de007d6f2b0ce5650bc982e0c5bbfc60a)), closes [#75](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/75)
+* **transformer:** leave SVG selectors with comments or CDATA untouched ([b51bf12](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/b51bf12e53bb02cf0bdac2b7ddead9523a088450))
+* treat a link target listed in the panel as on this page ([6f2f79f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/6f2f79ffbbee1a596721f1eec687b2d813e71c60))
+
+### Documentation
+
+* complete the 2.0.0 migration notes ([b3de618](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/b3de618c4f5564a875686a6456b7020f887ef747))
+
+### Features
+
+* draw point annotations as markers above the canvas ([3a12f9a](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/3a12f9a66995176c872669658887b3695a8f3190))
+* draw point markers as translucent lenses ([b0fa1af](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/b0fa1af8d8cbecfba0eb5457be6664e1bd520def))
+* export LinkedAnnotationList from the package entry ([c788504](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c78850493468c73ede3abca0f7072edf027fc67f))
+* **filters:** one count per value and a tri-state group checkbox ([301f64a](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/301f64ad0423057ccc0ae8a3ff2e1fc794d73737))
+* follow the reader's language for IIIF language maps ([aece90f](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/aece90fef196779a95b191bb399fb209b2c91d76)), closes [#74](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/74)
+* group annotations by annotation page ([7b0c5b3](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/7b0c5b387239c81692d50c273da5a2b6d337b0af))
+* group descriptive terms with a host property-group hook ([6669e1c](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/6669e1c7a3713fb9fadc4a04adc4290e94f041d3))
+* hollow point markers and annotations shown from the start ([50804ea](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/50804eaee5e2ef9c138bd2f78fc670fee4585987))
+* list homepage and rendering links on annotations ([b5a150e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/b5a150e0e194063684b72fd764bc1616fab8fb53))
+* make the "hidden by the filter" note a host label ([f0565d0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/f0565d01a829e1f05e8f828c2acc47eca27e6ff6))
+* **mirador-auth:** send IIIF Auth tokens with annotation page requests and offer sign-in ([08ceb70](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/08ceb70ff91c2d37bf992f3ad9e46301b2f41de8)), closes [#70](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/70)
+* name linked annotations and navigate between them ([23a4ddc](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/23a4ddc8574efd05bddcd57b02ceba7eb38b041e))
+* **normalizer:** read Composite, List and Independents bodies ([c1116dc](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/c1116dc98b4a63a78a82db8751a88400bd9669d5))
+* number linked zones on the canvas ([8e9a24e](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/8e9a24e3ce9168b560b9c149f1c31f74964dcb9d))
+* read the xyReading extension on Dataset bodies ([6259d55](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/6259d55016abcf36f0b9ac3118f5cd9f512c82ed)), closes [#11](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/11)
+* render classifying annotations as summary cards ([93abdde](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/93abdde656c0765d331c4e2556f30e2c94c0c0d1))
+* render HTML in metadata values ([8bbd5e8](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/8bbd5e8284be09e8189bb179e22bcb0cc7ebe937))
+* render SpecificResource, Choice and linking annotation bodies ([ade3d9a](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/ade3d9a8cdee78ed524ae04ea29c487bc3ca728d)), closes [#73](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/73)
+* show friendly load errors and log the details to the console ([65ece05](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/65ece050ec36ef0c338d84213c088af092a5d85e))
+* show linked-zone numbers only while navigating evidence ([1dc0fc9](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/1dc0fc9eea19a536b5b1da7c47767be56b17fae7))
+* show only the links written in the reader's language ([8b8fc1d](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/8b8fc1dc71dcccb5bb2a849b29f26079aa66a0ff))
+* support IIIF Content State 1.0 (parse, resolve and open in Mirador) ([5da66ee](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/commit/5da66ee5aa793ee9d4196f110cc3be3f1b0837d4)), closes [#69](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/issues/69)
+
+### BREAKING CHANGES
+
+* filter group keys changed. Metadata groups are now
+  keyed `meta:<label>` instead of `<label>`, and the "None" value key is
+  no longer `__none__`. Hosts or code calling the filters store with the
+  old keys must use the keys returned by getGroups(). Canvases with
+  classifying, identifying, assessing or describing body terms now get
+  filter groups, and hiding a characterization through them also hides
+  the annotations it links to (see extendFiltersToLinked).
+* hosts must use Mirador 4.2.2 or later and plotly.js 3 or
+  4 (with react-plotly.js 2.6, 3 or 4). Install @mui/material and
+  @mui/icons-material at the MUI major used by your Mirador build (7 or 9);
+  Mirador 4.3+ requires MUI 9 and @mui/system 9. Mirador 4.2.6 should stay
+  on MUI 7 because it pins @mui/icons-material 7. plotly.js 2 and Mirador
+  below 4.2.2 are no longer supported.
+* metadataFiltersPlugin is now an array of two Mirador
+  plugins (the filter panel on OpenSeadragonViewer and the canvas filter
+  on AnnotationsOverlay). Spread it in the plugin list
+  (`[...metadataFiltersPlugin]`); passing it unspread only works through
+  Mirador.viewer, and code reading `.target` or `.component` on it must
+  use the array entries.
+* react-rnd and openseadragon are required peer dependencies, and mirador-image-tools is no longer installed with this package. v2 motivations lose their oa: prefix, so annotations.filteredMotivations must list the bare names. All annotations are drawn at the start unless window.highlightAllAnnotations and window.forceDrawAnnotations are false. metadataFiltersPlugin is an array of three plugins.
+
 # [1.1.0](https://github.com/CRC-Centre-Recherche-Conservation/mirador-xyviewer/compare/v1.0.0...v1.1.0) (2026-09-10)
 
 
