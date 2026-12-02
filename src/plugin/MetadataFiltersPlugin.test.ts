@@ -89,9 +89,11 @@ describe('mapStateToProps language', () => {
 });
 
 describe('plugin export', () => {
-  it('is the panel plugin plus the canvas overlay plugin', () => {
+  it('is the panel plugin, the canvas overlay plugin and the panel count plugin', () => {
     expect(Array.isArray(metadataFiltersPlugin)).toBe(true);
-    const [panel, overlay] = metadataFiltersPlugin;
+    const [panel, overlay, count] = metadataFiltersPlugin;
+    expect(count.target).toBe('WindowSideBarAnnotationsPanel');
+    expect(count.mode).toBe('wrap');
     expect(panel.target).toBe('OpenSeadragonViewer');
     expect(panel.mode).toBe('add');
     expect(typeof panel.mapStateToProps).toBe('function');
@@ -99,7 +101,7 @@ describe('plugin export', () => {
     expect(overlay.mode).toBe('wrap');
   });
 
-  it('yields both targets once flattened like Mirador does, nested or spread', () => {
+  it('yields every target once flattened like Mirador does, nested or spread', () => {
     // Mirador's filterValidPlugins spreads array elements into the plugin list.
     const flatten = (plugins: unknown[]) => plugins.flatMap((p) => (Array.isArray(p) ? p : [p]));
     for (const plugins of [[metadataFiltersPlugin], [...metadataFiltersPlugin]]) {
@@ -108,6 +110,7 @@ describe('plugin export', () => {
       expect(valid.map((p) => p.target)).toEqual([
         'OpenSeadragonViewer',
         'AnnotationsOverlay',
+        'WindowSideBarAnnotationsPanel',
       ]);
     }
   });

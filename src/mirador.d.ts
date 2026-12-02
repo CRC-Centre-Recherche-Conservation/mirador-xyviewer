@@ -106,6 +106,12 @@ declare module 'mirador' {
   ): AnyAction;
 
   // Mirador selectors used by SearchResultFocusPlugin
+  // Annotations Mirador lists for one canvas of a window (its displayed motivations), as resources with `id`
+  export function getAnnotationResourcesByMotivationForCanvas(
+    state: unknown,
+    props: { canvasId: string; windowId: string }
+  ): Array<{ id?: string }> | undefined;
+
   export function getSelectedAnnotationId(
     state: unknown,
     options: { windowId: string }

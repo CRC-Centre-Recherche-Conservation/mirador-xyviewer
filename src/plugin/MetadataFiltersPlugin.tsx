@@ -21,6 +21,7 @@ import type { IIIFAnnotation, LocalizedString } from '../types/iiif';
 import { containPlugin } from './containPlugin';
 import { asPropertyGroupOf } from '../utils/termFacets';
 import { metadataFilterOverlayPlugin } from './MetadataFilterOverlayPlugin';
+import { metadataFilterCountPlugin } from './MetadataFilterCountPlugin';
 
 /** One canvas the window shows: what its filters are built from. */
 export interface FilterScope {
@@ -524,13 +525,15 @@ const metadataFiltersPanelPlugin: MiradorPlugin = containPlugin({
 });
 
 /**
- * Plugin definition for Mirador: the filter button/panel plus the canvas overlay that
- * hides filtered shapes. An array (one Mirador plugin per target): hosts spread it
+ * Plugin definition for Mirador: the filter button/panel, the canvas overlay that hides
+ * filtered shapes, and the count of the annotations panel header. An array (one Mirador
+ * plugin per target): hosts spread it
  * (`[...metadataFiltersPlugin]`); unspread only works through `Mirador.viewer`.
  */
 export const metadataFiltersPlugin: MiradorPlugin[] = [
   metadataFiltersPanelPlugin,
   metadataFilterOverlayPlugin,
+  metadataFilterCountPlugin,
 ];
 
 export default metadataFiltersPlugin;

@@ -104,3 +104,10 @@ export function useFilterRevision(windowId: string): number {
   attachFiltersListener();
   return useSyncExternalStore(subscribeRevision, () => revisions.get(windowId) ?? 0);
 }
+
+/** Drops the entries of a per-window memo whose window is gone, so closed windows are not kept alive. */
+export function forgetClosedWindows(memo: Map<string, unknown>, state: { windows?: Record<string, unknown> }): void {
+  const open = state.windows;
+  if (!open || memo.size === 0) return;
+  for (const windowId of memo.keys()) if (!open[windowId]) memo.delete(windowId);
+}

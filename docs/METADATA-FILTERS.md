@@ -263,7 +263,7 @@ Common metadata labels for physicochemical analysis:
 
 ### Enabling the Filter Plugin
 
-The metadata filter plugin is a **separate, optional plugin** (an array of two Mirador plugins: the panel and the canvas overlay). Add it alongside other plugins:
+The metadata filter plugin is a **separate, optional plugin** (an array of three Mirador plugins: the button and panel, the canvas overlay, and the count of the annotations panel header). Add it alongside other plugins:
 
 ```typescript
 import Mirador from 'mirador';
@@ -291,14 +291,17 @@ image, live as filters change. Nothing else to register:
 const viewer = Mirador.viewer(config, [scientificAnnotationPlugin, ...metadataFiltersPlugin]);
 ```
 
-It is exported as an array of two Mirador plugins (a Mirador plugin has a single target: the
-filters button attaches to `OpenSeadragonViewer`, the shapes live in `AnnotationsOverlay`).
+It is exported as an array of three Mirador plugins (a Mirador plugin has a single target: the
+filters button attaches to `OpenSeadragonViewer`, the shapes live in `AnnotationsOverlay`, and the
+"Showing N annotations" line of the annotations panel belongs to `WindowSideBarAnnotationsPanel`,
+which now counts the annotations the panel really lists). That count assumes the list is the one
+`scientificAnnotationPlugin` renders: register both plugins together, as above.
 Spread it (`...metadataFiltersPlugin`), the same convention as `miradorImageToolsPlugin`. Passing it unspread only works through `Mirador.viewer`; hosts that build the store and React tree themselves (`createPluggableStore`, `<PluginProvider plugins>`) must spread it. In TypeScript the export is a `MiradorPlugin[]`, so read `.target` on its elements, not on the export. Behaviour:
 
 - Hidden ids are the same ids as the panel's, including multi-target annotations expanded to `id#target-N`.
 - The selected annotation stays drawn, as in the panel.
 - Content Search hits (`searchAnnotations`) are never filtered.
-- Only canvases whose filters are initialized are affected; each canvas uses its own hidden set. Filters are set for the window's current canvas; another visible canvas (book view) keeps the filters last set on it, which can only be changed after navigating to it.
+- Only canvases whose filters are initialized are affected; each canvas uses its own hidden set. In book view the filter panel has one section per visible canvas, so each page is filtered from the same panel.
 - Without `metadataFiltersPlugin`, or while nothing is hidden, the overlay is untouched.
 
 ### Opening From a Content State

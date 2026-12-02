@@ -398,7 +398,7 @@ Mirador-xyviewer provides six plugins; all are optional:
 |--------|-------------|
 | `scientificAnnotationPlugin` | Spectrum visualization (CSV/TSV), manifest links, metadata display |
 | `imageComparisonPlugin` | Side-by-side image comparison with synchronized zoom/pan |
-| `metadataFiltersPlugin` | Filter annotations by metadata values and by the controlled terms of their bodies (button and panel) and hide the filtered shapes on the canvas. Exported as an array of two Mirador plugins: spread it (`...metadataFiltersPlugin`) |
+| `metadataFiltersPlugin` | Filter annotations by metadata values and by the controlled terms of their bodies (button and panel) and hide the filtered shapes on the canvas. Exported as an array of three Mirador plugins: spread it (`...metadataFiltersPlugin`) |
 | `selectionHighlightPlugin` | Pulse animation to highlight selected annotations on the image |
 | `pointMarkersPlugin` | Draws point annotations as DOM markers sized in screen pixels, with a hover and selected look (see [Point markers](#point-markers)) |
 | `searchResultFocusPlugin` | Switches the left panel to the Annotations list when a Content Search hit is selected |
