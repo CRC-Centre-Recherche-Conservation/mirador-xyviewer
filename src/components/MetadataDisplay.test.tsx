@@ -6,6 +6,7 @@
  * rendered as a link, and the seeAlso variants (string id, object id with
  * url_label, and the missing-url skip path).
  */
+import type { ComponentProps } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MetadataDisplay } from './MetadataDisplay';
@@ -259,5 +260,17 @@ describe('MetadataDisplay link language', () => {
       </LanguageProvider>,
     );
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});
+
+describe('malformed links', () => {
+  it('ignores a type or url_label that is not a string', () => {
+    const homepage = [
+      { id: 'http://x.example/h', type: { a: 1 }, label: { en: ['Report'] } },
+      { id: { url: 'http://x.example/i', url_label: { a: 1 } }, label: { en: ['Image'] } },
+    ];
+    render(<MetadataDisplay {...({ homepage } as unknown as ComponentProps<typeof MetadataDisplay>)} />);
+    expect(screen.getByRole('link', { name: 'Report' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Image' })).toBeInTheDocument();
   });
 });

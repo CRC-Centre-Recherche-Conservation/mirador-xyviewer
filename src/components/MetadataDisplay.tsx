@@ -211,10 +211,13 @@ export const MetadataDisplay: React.FC<MetadataDisplayProps> = ({
           </Typography>
           {links.map(({ item, url }) => {
             // url_label wins when present
+            const urlLabel = typeof item.id === 'object' ? item.id.url_label : undefined;
+            // Remote JSON: an object here would crash the card.
+            const type = typeof item.type === 'string' ? item.type : '';
             const displayLabel =
-              (typeof item.id === 'object' && item.id.url_label) ||
+              (typeof urlLabel === 'string' && urlLabel) ||
               getLocalizedString(item.label, prefs) ||
-              item.type ||
+              type ||
               fallbackLinkLabel;
 
             return (
@@ -232,14 +235,14 @@ export const MetadataDisplay: React.FC<MetadataDisplayProps> = ({
                 >
                   {displayLabel}
                 </Link>
-                {item.type && (
+                {type && (
                   <Typography
                     component="span"
                     variant="caption"
                     color="text.secondary"
                     sx={{ ml: 0.5 }}
                   >
-                    ({item.type})
+                    ({type})
                   </Typography>
                 )}
               </Box>
