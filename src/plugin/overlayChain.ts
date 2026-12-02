@@ -54,6 +54,23 @@ export function storeLookup(windowId: string): HiddenLookup {
 }
 
 /**
+ * Like {@link storeLookup}, for shapes: they are keyed by the canvas they target, which may not
+ * be the one whose pages list them (and whose filter hides them).
+ */
+export function shapeLookup(windowId: string): HiddenLookup {
+  const own = storeLookup(windowId);
+  const memo = new Map<string, ReadonlySet<string> | undefined>();
+  return (canvasId) => {
+    if (!memo.has(canvasId)) {
+      const foreign = filtersStore.hiddenForOtherCanvas(windowId, canvasId);
+      const ids = own(canvasId);
+      memo.set(canvasId, foreign.size ? new Set([...(ids ?? []), ...foreign]) : ids);
+    }
+    return memo.get(canvasId);
+  };
+}
+
+/**
  * Copies Mirador's annotation lists keeping the resources `keep` accepts. A changed list is a
  * prototype-linked copy (Mirador's list methods keep working), lists are never mutated, and
  * the input array itself is returned when nothing is dropped. `keep` runs once per resource.

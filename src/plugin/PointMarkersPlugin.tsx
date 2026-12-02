@@ -14,7 +14,7 @@ import type { IIIFAnnotation } from '../types/iiif';
 import { annotationTitle } from '../utils/annotationTitle';
 import { resolvePreferredLanguages } from '../utils/localization';
 import { containPlugin } from './containPlugin';
-import { storeLookup, useFilterRevision, withAnnotations, type OverlayAnnotationList } from './overlayChain';
+import { shapeLookup, useFilterRevision, withAnnotations, type OverlayAnnotationList } from './overlayChain';
 import type { OSDViewerLike } from './viewerPlacement';
 import { PointMarkersOverlay, type MarkerColors } from './PointMarkersOverlay';
 import { DEFAULT_PLUGIN_CONFIG } from './defaultConfig';
@@ -85,7 +85,7 @@ export const PointMarkersPluginComponent: React.FC<PluginWrapperProps> = ({
       computePointMarkers({
         points: split.points,
         visibleCanvasIds: canvasIds,
-        hiddenFor: storeLookup(windowId),
+        hiddenFor: shapeLookup(windowId),
         hovered: hoveredAnnotationIds ?? [],
         selected: selectedAnnotationId,
         highlightAll: !!highlightAllAnnotations,

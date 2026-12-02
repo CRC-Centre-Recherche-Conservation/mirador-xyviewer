@@ -11,12 +11,12 @@
  * - Filter visibility per window+canvas combination
  */
 
-import type { LocalizedString } from '../types/iiif';
+import type { IIIFAnnotation, LocalizedString } from '../types/iiif';
 import type { AnnotationBodyLabels } from '../types/mirador';
 import { metadataPlainText } from '../utils/security';
 import { getLocalizedString, getLocalizedStrings, resolvePreferredLanguages } from '../utils/localization';
 import { resolveLabels, termGroupCaption } from '../utils/annotationLabels';
-import { baseAnnotationId, linkedBaseIds } from '../utils/linkIndex';
+import { baseAnnotationId, linkedBaseIds, targetCanvasId } from '../utils/linkIndex';
 import { extractBodyFacets, FACET_PURPOSES, type FacetPurpose, type PropertyGroupOf } from '../utils/termFacets';
 
 /** Filter value entry */
@@ -77,6 +77,8 @@ export interface FilterableAnnotation {
   }>;
   /** Normalized body: its controlled terms become facets, its `linking` bodies feed the inheritance. */
   body?: unknown;
+  /** Normalized target: tells which canvas its shape is drawn on. */
+  target?: unknown;
 }
 
 /** Store state per window+canvas */
@@ -793,6 +795,26 @@ class FiltersStore {
     const state = this.states.get(key);
     if (!state) return new Set();
     return state.hiddenAnnotationIds;
+  }
+
+  /**
+   * Ids hidden by the window's other canvases whose annotation targets this canvas, unless
+   * this canvas lists them itself.
+   * @internal Not part of the public API.
+   */
+  hiddenForOtherCanvas(windowId: string, canvasId: string): Set<string> {
+    const ownKey = createKey(windowId, canvasId);
+    const listed = new Set(this.states.get(ownKey)?.profiles.map((p) => p.id));
+    const out = new Set<string>();
+    for (const [key, state] of this.states) {
+      if (key === ownKey || !key.startsWith(`${windowId}::`)) continue;
+      if (state.hiddenAnnotationIds.size === 0) continue;
+      for (const a of state.annotations ?? []) {
+        if (!state.hiddenAnnotationIds.has(a.id) || listed.has(a.id)) continue;
+        if (targetCanvasId(a as Pick<IIIFAnnotation, 'target'>) === canvasId) out.add(a.id);
+      }
+    }
+    return out;
   }
 
   /**

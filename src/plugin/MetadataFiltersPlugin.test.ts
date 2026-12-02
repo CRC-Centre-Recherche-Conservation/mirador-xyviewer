@@ -21,14 +21,14 @@ import {
 } from '../test/fixtures/miradorState';
 
 describe('extractAnnotationsWithMetadata', () => {
-  it('maps resources to {id, metadata, body}', () => {
+  it('maps resources to {id, metadata, body, target}', () => {
     const result = extractAnnotationsWithMetadata({
       [datasetAnnotation.id]: datasetAnnotation,
       [textualAnnotation.id]: textualAnnotation,
     });
     expect(result).toEqual([
-      { id: 'anno-dataset', metadata: datasetAnnotation.metadata, body: datasetAnnotation.body },
-      { id: 'anno-text', metadata: undefined, body: textualAnnotation.body },
+      { id: 'anno-dataset', metadata: datasetAnnotation.metadata, body: datasetAnnotation.body, target: datasetAnnotation.target },
+      { id: 'anno-text', metadata: undefined, body: textualAnnotation.body, target: textualAnnotation.target },
     ]);
   });
 });
@@ -51,7 +51,7 @@ describe('mapStateToProps', () => {
 
     // v2 metadata is normalized to the v3 LocalizedString-map shape and extracted.
     expect(extractAnnotationsWithMetadata(props.annotationResources!)).toEqual([
-      { id: 'anno-dataset', metadata: datasetAnnotation.metadata, body: datasetAnnotation.body },
+      { id: 'anno-dataset', metadata: datasetAnnotation.metadata, body: datasetAnnotation.body, target: anno!.target },
     ]);
   });
 

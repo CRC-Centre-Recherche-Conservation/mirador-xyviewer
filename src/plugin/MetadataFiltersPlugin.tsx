@@ -73,6 +73,7 @@ export function extractAnnotationsWithMetadata(
     id: annotation.id,
     metadata: annotation.metadata,
     body: annotation.body,
+    target: annotation.target,
   }));
 }
 

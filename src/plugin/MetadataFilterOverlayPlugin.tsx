@@ -9,7 +9,7 @@
 import React, { useMemo } from 'react';
 import type { MiradorPlugin } from '../types/mirador';
 import { containPlugin } from './containPlugin';
-import { filterLists, storeLookup, useFilterRevision, withAnnotations, type HiddenLookup, type OverlayAnnotationList } from './overlayChain';
+import { filterLists, shapeLookup, useFilterRevision, withAnnotations, type HiddenLookup, type OverlayAnnotationList } from './overlayChain';
 
 /**
  * Removes the resources hidden by the filter from Mirador's annotation lists.
@@ -53,7 +53,7 @@ export const MetadataFilterOverlayPluginComponent: React.FC<PluginWrapperProps> 
   const version = useFilterRevision(windowId);
 
   const filtered = useMemo(
-    () => (annotations ? filterOverlayAnnotations(annotations, storeLookup(windowId), selectedAnnotationId) : annotations),
+    () => (annotations ? filterOverlayAnnotations(annotations, shapeLookup(windowId), selectedAnnotationId) : annotations),
     // `version` forces a recompute when the store changes.
     [annotations, windowId, selectedAnnotationId, version],
   );

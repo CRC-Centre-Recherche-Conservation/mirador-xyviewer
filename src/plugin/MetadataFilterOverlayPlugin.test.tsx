@@ -5,6 +5,7 @@ import {
   MetadataFilterOverlayPluginComponent,
   metadataFilterOverlayPlugin,
 } from './MetadataFilterOverlayPlugin';
+import { shapeLookup } from './overlayChain';
 import { filtersStore } from '../state/filtersStore';
 import { expandAnnotations } from '../utils/annotationNormalizer';
 import { transformEmbeddedAnnotationPages } from '../utils/annotationTransformer';
@@ -297,5 +298,25 @@ describe('overlay with metadata-less and embedded annotations', () => {
     const hiddenFor = (c: string) => (filtersStore.hasFiltersInitialized(W, c) ? filtersStore.getHiddenAnnotationIds(W, c) : undefined);
     expect(filterOverlayAnnotations(lists, hiddenFor)[0].resources!.map((r) => r.id)).toEqual(['tiny', 'cls']);
     filtersStore.clearWindow(W);
+  });
+});
+
+describe('shapeLookup', () => {
+  const W = 'w-shapes';
+  const meta = (v: string) => [{ label: { en: ['Kind'] }, value: { en: [v] } }];
+  const annos = (ids: string[]) => ids.map((id) => ({ id, metadata: meta(id), target: 'p2#xywh=1,1,5,5' }));
+  const listOn = (canvas: string, ids: string[]) =>
+    filtersStore.initializeFromAnnotations(W, canvas, annos(ids), true, ['en']);
+  afterEach(() => filtersStore.clearWindow(W));
+
+  it('hides a shape on its target canvas when the canvas listing it hides it', () => {
+    listOn('p1', ['a', 'b']);
+    filtersStore.toggleValue(W, 'p1', 'meta:kind', 'a');
+    filtersStore.updateHiddenAnnotations(W, 'p1', annos(['a', 'b']));
+    const lists = [{ resources: [res('a', 'p2'), res('b', 'p2')] }];
+    expect(filterOverlayAnnotations(lists, shapeLookup(W))[0].resources!.map((r) => r.id)).toEqual(['b']);
+    // Listed on p2 as well: p2's own filter decides.
+    listOn('p2', ['a', 'b']);
+    expect(filterOverlayAnnotations(lists, shapeLookup(W))).toBe(lists);
   });
 });
