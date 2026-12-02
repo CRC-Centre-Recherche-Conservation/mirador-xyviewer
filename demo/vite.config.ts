@@ -1,18 +1,15 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
-import { demoAuthPlugin } from './vite-demo-auth';
-import { demoSearchPlugin } from './vite-demo-search';
 
 /**
  * Vite config for demo application
- * Includes development server configuration with DevTools support
  */
 export default defineConfig(({ mode }) => ({
   root: resolve(__dirname),
   publicDir: resolve(__dirname, 'public'),
   base: mode === 'production' ? '/mirador-xyviewer/' : '/',
-  plugins: [react(), demoAuthPlugin(), demoSearchPlugin()],
+  plugins: [react()],
   resolve: {
     alias: {
       '@': resolve(__dirname, '../src'),

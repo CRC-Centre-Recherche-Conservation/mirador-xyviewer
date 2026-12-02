@@ -635,7 +635,7 @@ plugin:
   `SelectionHighlightPlugin`, and selecting an annotation the metadata filter has hidden
   surfaces it (with a "hidden by filter" badge) instead of dead-ending.
 
-See `demo/vite-demo-search.ts` and `demo/main.tsx` for a runnable example that wires a mock Content Search service into the demo.
+See `demo/public/demo-sw.js` and `demo/main.tsx` for a runnable example that wires a mock Content Search service into the demo.
 
 ## Opening a IIIF Content State
 
