@@ -243,6 +243,13 @@ describe('Choice', () => {
     expect(screen.getByRole('link', { name: 'Concept' })).toBeInTheDocument();
   });
 
+  it('renders a Choice nested as deep as the body model reads it', () => {
+    let body: AnnotationBody = text('deep');
+    for (let i = 0; i < 4; i++) body = choice([body]);
+    renderIn('en', <AnnotationBodyRenderer body={body} {...props} />);
+    expect(screen.getByText('deep')).toBeInTheDocument();
+  });
+
   it('bounds the nesting depth', () => {
     let body: AnnotationBody = text('deep');
     for (let i = 0; i < 6; i++) body = choice([body]);

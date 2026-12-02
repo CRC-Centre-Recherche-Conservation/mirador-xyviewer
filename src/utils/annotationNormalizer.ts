@@ -26,6 +26,7 @@ import type {
   MetadataEntry,
   SeeAlsoEntry,
 } from '../types/iiif';
+import { MAX_BODY_DEPTH } from '../types/iiif';
 import { normalizeTargetSelector } from './annotationSelectors';
 
 /** Open dataset MIME types that imply a Dataset body even without an explicit `@type`. */
@@ -323,7 +324,7 @@ function multiTypeOf(raw: Record<string, unknown>): string | undefined {
  * body (so it keeps its own `purpose`). Order is preserved; items nested too deep are dropped.
  */
 function mapMultiBody(raw: Record<string, unknown>, type: string, depth: number): AnnotationBody | undefined {
-  if (depth >= MAX_CHOICE_DEPTH) return undefined;
+  if (depth >= MAX_BODY_DEPTH) return undefined;
   const id = refId(raw);
   const label = toLocalizedMap(raw.label);
   const purpose = mapPurpose(raw);
@@ -379,7 +380,7 @@ function mapBody(raw: unknown, depth = 0): AnnotationBody | undefined {
 
   // oa:Choice (default + alternatives) → Choice with its items; nesting is bounded.
   if (rawType && stripPrefix(rawType) === 'Choice') {
-    if (depth >= MAX_CHOICE_DEPTH) return undefined;
+    if (depth >= MAX_BODY_DEPTH) return undefined;
     const items = [raw.default, ...[raw.item ?? []].flat()]
       .filter((i) => i != null)
       .flatMap((i) => mapBody(i, depth + 1) ?? []);
@@ -416,9 +417,6 @@ function mapBody(raw: unknown, depth = 0): AnnotationBody | undefined {
 const textLang = (raw: Record<string, unknown>): { language?: string } =>
   typeof raw.language === 'string' ? { language: raw.language } : {};
 
-/** Nested oa:Choice levels followed (real data uses one); deeper input is dropped, not recursed. */
-const MAX_CHOICE_DEPTH = 4;
-
 /** Selector types Mirador reads `.value.match` on without a guard. */
 const VALUE_SELECTORS = new Set(['FragmentSelector', 'SvgSelector']);
 
@@ -433,7 +431,7 @@ function mapSelector(raw: unknown, depth = 0): Record<string, unknown>[] {
     const rawType = sel['@type'] ?? sel.type;
     const declared = typeof rawType === 'string' ? stripPrefix(rawType) : undefined;
     if (declared === 'Choice') {
-      if (depth >= MAX_CHOICE_DEPTH) return [];
+      if (depth >= MAX_BODY_DEPTH) return [];
       return [
         ...mapSelector(sel.default ?? sel['oa:default'], depth + 1),
         ...mapSelector(sel.item ?? sel['oa:item'] ?? sel.items, depth + 1),

@@ -25,6 +25,7 @@ import {
   isTextualBody,
   isSpecificResourceBody,
   isChoiceBody,
+  MAX_BODY_DEPTH,
   isLinkingBody,
   normalizeBody,
 } from '../types/iiif';
@@ -50,9 +51,6 @@ interface LinkingProps {
   canvasAnnotationIds?: Iterable<string>;
   labels?: AnnotationBodyLabels;
 }
-
-/** Deepest Choice-in-Choice nesting rendered. */
-const MAX_CHOICE_DEPTH = 3;
 
 export interface AnnotationBodyRendererProps extends LinkingProps {
   /** The annotation body (single or array) */
@@ -236,7 +234,7 @@ const SegmentView: React.FC<SegmentViewProps> = ({ segment, depth = 0, ...props 
 
   // Case 5: Choice - show one alternative through the normal routing
   if (isChoiceBody(body)) {
-    const item = depth < MAX_CHOICE_DEPTH ? pickChoiceItem(body, prefs) : undefined;
+    const item = depth < MAX_BODY_DEPTH ? pickChoiceItem(body, prefs) : undefined;
     if (!item) return null;
     const [inner] = toSegments([item]);
     return <SegmentView {...props} segment={inner} depth={depth + 1} />;
