@@ -25,7 +25,10 @@ export interface LinkedEntry {
   id: string;
   /** Ids as listed on the canvas (one per target of a multi-target annotation). */
   ids: string[];
+  /** Canvas its zone is on. */
   canvasId: string;
+  /** Canvas whose pages list it: the one that shows its card. */
+  listedOn: string;
   /** First expanded resource. */
   resource: IIIFAnnotation;
   /** Resource of each listed id (multi-target zones differ per id). */
@@ -115,7 +118,7 @@ function linksOf(resource: IIIFAnnotation): string[] {
 }
 
 /** The canvas an annotation targets (no fragment), undefined when its target does not name one. */
-export function targetCanvasId(resource: IIIFAnnotation): string | undefined {
+export function targetCanvasId(resource: Pick<IIIFAnnotation, 'target'>): string | undefined {
   const first = [resource.target].flat()[0] as unknown;
   const idOf = (v: unknown): string | undefined =>
     typeof v === 'string' ? v : isObject(v) && typeof v.id === 'string' ? v.id : undefined;
@@ -142,13 +145,15 @@ function buildIndex(annotations: MiradorState['annotations'], canvases: CanvasIn
       const canvasId = targeted && manifestCanvasIds.has(targeted) ? targeted : pageKey;
       const known = entries.get(base);
       if (known) {
+        // Listed on its own canvas too: the better place to open it.
+        if (pageKey === known.canvasId) known.listedOn = pageKey;
         if (known.canvasId === canvasId && !known.ids.includes(id)) {
           known.ids.push(id);
           known.resources[id] = resource;
         }
         continue;
       }
-      entries.set(base, { id: base, ids: [id], canvasId, resource, resources: { [id]: resource } });
+      entries.set(base, { id: base, ids: [id], canvasId, listedOn: pageKey, resource, resources: { [id]: resource } });
       const links = linksOf(resource);
       if (links.length === 0) continue;
       forward.set(base, links);
@@ -288,7 +293,7 @@ export function buildLinkRows(bodies: SpecificResourceBody[], env: LinkRowEnv): 
       subtitle: metadataValue(target, subtitleLabel ?? '', prefs),
     });
 
-    if (here || (entry && entry.canvasId === canvasId)) {
+    if (here || (entry && entry.listedOn === canvasId)) {
       const annotationId = here ?? entry!.ids[0];
       rows.push({
         ...common(annotationId, entry?.resource),
@@ -300,8 +305,8 @@ export function buildLinkRows(bodies: SpecificResourceBody[], env: LinkRowEnv): 
       rows.push({
         ...common(entry.ids[0], entry.resource),
         kind: 'other',
-        canvasId: entry.canvasId,
-        canvasLabel: canvasLabelOf(index.canvases, entry.canvasId, prefs),
+        canvasId: entry.listedOn,
+        canvasLabel: canvasLabelOf(index.canvases, entry.listedOn, prefs),
         hiddenByFilter: false,
       });
     } else if (source.type !== 'Annotation' && isValidUrl(sourceId)) {

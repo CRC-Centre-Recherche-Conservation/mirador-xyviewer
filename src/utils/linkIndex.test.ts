@@ -251,7 +251,7 @@ describe('canvas of an entry', () => {
     expect(rows[0]).toMatchObject({ kind: 'here', annotationId: 'y', canvasId: CANVAS });
   });
 
-  it('still makes an unlisted target of another canvas an "other" row', () => {
+  it('never sends the reader to a canvas that does not list the target', () => {
     const index = getLinkIndex(shared(), 'w1');
     const rows = buildLinkRows(collectLinkingBodies(index.entries.get('x')!.resource.body), {
       index,
@@ -259,7 +259,7 @@ describe('canvas of an entry', () => {
       canvasAnnotationIds: ['x'],
       prefs: ['en'],
     });
-    expect(rows[0]).toMatchObject({ kind: 'other', canvasId: OTHER });
+    expect(rows[0]).toMatchObject({ kind: 'here', canvasId: CANVAS });
   });
 });
 
@@ -280,5 +280,24 @@ describe('bounded work', () => {
     const t0 = performance.now();
     for (let i = 0; i < 50; i++) expect(linkedIdsOnCanvas(index, 'hub', ['hub', ...ids])).toHaveLength(N);
     expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe('an annotation listed on one canvas and targeting another', () => {
+  it('opens on the canvas that lists it', () => {
+    const third = 'https://arca.irht.cnrs.fr/iiif/81855/canvas/canvas-3';
+    const anno = { id: 'https://h.example/a', type: 'Annotation', target: `${third}#xywh=1,1,5,5` };
+    const index = getLinkIndex(
+      {
+        ...stateWith({ [OTHER]: { p: { json: { type: 'AnnotationPage', items: [anno] } } } } as never),
+        manifests: { [MANIFEST]: { id: MANIFEST, json: { ...manifest, items: [...manifest.items, { id: third, type: 'Canvas' }] } } },
+      } as unknown as MiradorState,
+      'w1',
+    );
+    expect(index.entries.get(anno.id)).toMatchObject({ canvasId: third, listedOn: OTHER });
+    const body = { type: 'SpecificResource', purpose: 'linking', source: { id: anno.id, type: 'Annotation' } } as SpecificResourceBody;
+    const rowOn = (canvasId: string) => buildLinkRows([body], { index, canvasId, canvasAnnotationIds: [], prefs: ['en'] })[0];
+    expect(rowOn(CANVAS)).toMatchObject({ kind: 'other', canvasId: OTHER });
+    expect(rowOn(third)).toMatchObject({ kind: 'other', canvasId: OTHER });
   });
 });

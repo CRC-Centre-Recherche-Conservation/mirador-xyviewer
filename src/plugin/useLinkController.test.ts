@@ -21,7 +21,7 @@ const zone = (canvas: string) =>
 function params(over: Partial<LinkControllerParams> = {}): LinkControllerParams {
   const resources = { 'foo#target-0': zone(B), 'foo#target-1': zone(A) };
   const index: LinkIndex = {
-    entries: new Map([['foo', { id: 'foo', ids: Object.keys(resources), canvasId: B, resource: resources['foo#target-0'], resources }]]),
+    entries: new Map([['foo', { id: 'foo', ids: Object.keys(resources), canvasId: B, listedOn: A, resource: resources['foo#target-0'], resources }]]),
     forward: new Map(),
     inverse: new Map(),
     canvases: [{ id: A }, { id: B }],

@@ -50,7 +50,7 @@ export const CitedBy: React.FC<CitedByProps> = ({ annotationId, labels }) => {
             sx={{ maxWidth: '100%' }}
             onClick={(e) => {
               e.stopPropagation();
-              ctx.follow(annotationId, { annotationId: id, canvasId: entry.canvasId });
+              ctx.follow(annotationId, { annotationId: id, canvasId: entry.listedOn });
             }}
             onMouseEnter={() => hoverEntry(id)}
             onFocus={(e) => {
