@@ -29,6 +29,11 @@ npm install mirador mirador-xyviewer @mui/icons-material plotly.js react-plotly.
 - Upgrade Mirador to 4.2.2 or later.
 - Install `@mui/icons-material` next to `@mui/material` (now a peer dependency), same major.
 - Upgrade `plotly.js` to 3 or 4. With `plotly.js` 3+, `react-plotly.js` 2.6, 3 or 4 all work.
+- Install `react-rnd` (`~10.5.3`) and `openseadragon` (5 or 6), now required peer dependencies.
+- `mirador-image-tools` is no longer installed with this package: install it if you use it.
+- v2 motivations lose their `oa:` prefix: in `annotations.filteredMotivations`, replace `oa:commenting` with `commenting`.
+- All annotations are drawn at the start. Set `window.highlightAllAnnotations` and `window.forceDrawAnnotations` to `false` for Mirador's usual behaviour.
+- `metadataFiltersPlugin` is an array of three plugins: spread it (`...metadataFiltersPlugin`).
 - `react-i18next` is no longer a peer dependency of this package (Mirador still needs it).
 - The Plotly "send to cloud" modebar button is explicitly disabled, so plotly.js 4 does not enable it by default.
 
@@ -392,7 +397,7 @@ window.miradorInstance = viewer;
 
 ## Plugin-Specific Options
 
-Mirador-xyviewer provides six plugins; all are optional:
+Mirador-xyviewer provides seven plugins; all are optional:
 
 | Plugin | Description |
 |--------|-------------|
@@ -401,6 +406,7 @@ Mirador-xyviewer provides six plugins; all are optional:
 | `metadataFiltersPlugin` | Filter annotations by metadata values and by the controlled terms of their bodies (button and panel) and hide the filtered shapes on the canvas. Exported as an array of three Mirador plugins: spread it (`...metadataFiltersPlugin`) |
 | `selectionHighlightPlugin` | Pulse animation to highlight selected annotations on the image |
 | `pointMarkersPlugin` | Draws point annotations as DOM markers sized in screen pixels, with a hover and selected look (see [Point markers](#point-markers)) |
+| `localizedLinksPlugin` | Shows the "About this item" links written in the reader's language |
 | `searchResultFocusPlugin` | Switches the left panel to the Annotations list when a Content Search hit is selected |
 
 ### Using Only the Annotation Plugin

@@ -232,7 +232,7 @@ import Mirador from 'mirador';
 import {
   scientificAnnotationPlugin,
   imageComparisonPlugin,
-  ...metadataFiltersPlugin,
+  metadataFiltersPlugin,
   selectionHighlightPlugin,
   pointMarkersPlugin,
   localizedLinksPlugin,
