@@ -277,7 +277,7 @@ Annotations are all visible at the start: the plugins set `window.highlightAllAn
 
 **[Open the demo](https://crc-centre-recherche-conservation.github.io/mirador-xyviewer/)**: the manuscript Avranches BM 59, in IIIF v2 and v3, with its real, public analyses from [ManuSpectrum](https://manuspectrum.huma-num.fr).
 
-On f. 1v, a few public resources are locked by a **simulated** sign-in, to show IIIF Auth: no account is needed. Content Search is simulated too. Both run in a service worker (`demo/public/demo-sw.js`).
+On f. 1v, a few public resources are locked by a **simulated** sign-in, to show IIIF Auth: no account is needed. Content Search is simulated too. Both rely on a service worker (`demo/public/demo-sw.js`).
 
 To run it locally:
 

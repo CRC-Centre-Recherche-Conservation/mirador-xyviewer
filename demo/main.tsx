@@ -124,7 +124,8 @@ async function initMirador() {
       requests: {
         postprocessors: [
           linkAvranches(pages, simulated ? SEARCH_SERVICE : undefined),
-          ...(simulated ? [declareSimulatedServices] : []),
+          // Always: the worker may take control after startup, and a locked file needs its sign-in.
+          declareSimulatedServices,
           annotationPostprocessor,
         ],
       },

@@ -1,14 +1,14 @@
 /**
- * Demo-only service worker: plays a IIIF Auth 1.0 server and a Content Search 1.0 service over
- * real, public ManuSpectrum data. Locked resources answer 401 until the simulated sign-in;
+ * Demo-only service worker: locks a few resources (IIIF Auth 1.0) and plays a Content Search 1.0
+ * service over real, public ManuSpectrum data. The sign-in pages are static (`demo-auth/`), since
+ * a forced reload can make a browser load pages without the worker.
+ * Locked resources answer 401 until the simulated sign-in;
  * then the real file is fetched. Simulated tokens never leave the browser.
  */
 const CONFIG = JSON.parse(new URL(self.location.href).searchParams.get('config'));
 const SCOPE = new URL(self.registration.scope);
-const SESSIONS = `demo-auth:${SCOPE.pathname}`;
-// Short token, longer session: the token is renewed silently while the session lasts.
-const TOKEN_TTL_MS = 60_000;
-const SESSION_TTL_MS = 3_600_000;
+// Written by the sign-in pages (demo-auth/session.js).
+const SESSIONS = `demo-auth:${SCOPE.pathname}demo-auth/`;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -23,7 +23,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)) {
     const path = url.pathname.slice(SCOPE.pathname.length);
     if (path === 'demo-search') event.respondWith(search(url));
-    else if (path.startsWith('demo-auth/')) event.respondWith(auth(path, request));
   } else if (url.origin === CONFIG.dataOrigin && /^\/(iiif\/data|iiifserver)\//.test(url.pathname)) {
     event.respondWith(data(request, url));
   }
@@ -31,7 +30,6 @@ self.addEventListener('fetch', (event) => {
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const html = (body) => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const getJson = async (url) => {
   const response = await fetch(url, { credentials: 'omit' });
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
@@ -48,34 +46,6 @@ async function hasSession(svc) {
   return !!stored && Number(await stored.text()) > Date.now();
 }
 
-/** `demo-auth/<login|session|token>/<service>`. */
-async function auth(path, request) {
-  const [, action, svc] = path.split('/');
-  if (!Object.hasOwn(CONFIG.services, svc)) return new Response('Unknown service', { status: 404 });
-  if (action === 'login') return html(loginPage(svc));
-  if (action === 'session' && request.method === 'POST') {
-    await (await caches.open(SESSIONS)).put(sessionKey(svc), new Response(String(Date.now() + SESSION_TTL_MS)));
-    return new Response(null, { status: 204 });
-  }
-  if (action === 'token') return html(tokenPage(await hasSession(svc), svc));
-  return new Response('Not found', { status: 404 });
-}
-
-const loginPage = (svc) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Simulated sign-in</title>
-<body style="font-family:system-ui;display:grid;place-items:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0">
-<main style="text-align:center;max-width:340px;padding:1.5rem"><h1 style="font-size:1.2rem">${CONFIG.services[svc]}</h1>
-<p style="color:#cbd5e1;line-height:1.5">Simulated sign-in for this demo. The data are public: no account is needed and nothing is sent.</p>
-<button id="b" style="padding:.6rem 1.6rem;font-size:1rem;cursor:pointer;border:0;border-radius:8px;background:#22c55e;color:#06210f;font-weight:600">Sign in</button>
-</main><script>document.getElementById('b').onclick=function(){fetch('../session/${svc}',{method:'POST'}).then(function(){window.close()})}</script></body></html>`;
-
-/** Token service: a token only with a live session, and only to this origin. */
-const tokenPage = (signedIn, svc) => `<!doctype html><meta charset="utf-8"><title>token</title><script>
-var m={messageId:new URLSearchParams(location.search).get('messageId')};
-${signedIn
-    ? `m.accessToken=${JSON.stringify(`demo-token-${svc}.${Date.now() + TOKEN_TTL_MS}`)};m.expiresIn=${TOKEN_TTL_MS / 1000};`
-    : `m.error='missingCredentials';`}
-(window.opener||window.parent).postMessage(m,location.origin);</script>`;
-
 function validToken(svc, request) {
   const token = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
   const dot = token.lastIndexOf('.');
@@ -84,10 +54,10 @@ function validToken(svc, request) {
 
 const authService = (svc) => ({
   '@context': 'http://iiif.io/api/auth/1/context.json',
-  '@id': new URL(`demo-auth/login/${svc}`, SCOPE).href,
+  '@id': new URL(`demo-auth/${svc}/login.html`, SCOPE).href,
   profile: 'http://iiif.io/api/auth/1/login',
   label: `${CONFIG.services[svc]} (simulated)`,
-  service: [{ '@id': new URL(`demo-auth/token/${svc}`, SCOPE).href, profile: 'http://iiif.io/api/auth/1/token' }],
+  service: [{ '@id': new URL(`demo-auth/${svc}/token.html`, SCOPE).href, profile: 'http://iiif.io/api/auth/1/token' }],
 });
 
 /* ----------------------------- locked resources ---------------------------- */

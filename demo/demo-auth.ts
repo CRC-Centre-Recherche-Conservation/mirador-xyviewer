@@ -2,7 +2,7 @@
  * Sign-in in the demo. NOT part of the published plugin.
  *
  * A few resources that are public in reality are locked by a service worker
- * (`public/demo-sw.js`), which plays the IIIF Auth 1.0 server. It works the same on the dev
+ * (`public/demo-sw.js`); the sign-in pages are static (`public/demo-auth/`). It works the same on the dev
  * server and on GitHub Pages. No real credential is asked or sent.
  *
  * Spectra use a bearer token (the plugin's "Sign in"), images use Mirador's own login.
@@ -43,15 +43,15 @@ export async function startSimulation(): Promise<boolean> {
 }
 
 /**
- * IIIF Auth 1.0 login service (with its token service) played by the service worker.
+ * IIIF Auth 1.0 login service (with its token service), as static pages.
  * No query string in the ids: Mirador appends `?origin=` as is.
  */
 const simulatedService = (svc: string): Record<string, unknown> => ({
   '@context': 'http://iiif.io/api/auth/1/context.json',
-  '@id': demoUrl(`demo-auth/login/${svc}`),
+  '@id': demoUrl(`demo-auth/${svc}/login.html`),
   profile: 'http://iiif.io/api/auth/1/login',
   label: `${SIMULATION.services[svc]} (simulated)`,
-  service: [{ '@id': demoUrl(`demo-auth/token/${svc}`), profile: 'http://iiif.io/api/auth/1/token' }],
+  service: [{ '@id': demoUrl(`demo-auth/${svc}/token.html`), profile: 'http://iiif.io/api/auth/1/token' }],
 });
 
 /** Mirador postprocessor: locked spectra declare their simulated service. Before `annotationPostprocessor`. */
