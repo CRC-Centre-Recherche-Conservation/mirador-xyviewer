@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AnnotationBodyRenderer, pickChoiceItem } from './AnnotationBodyRenderer';
+import { AnnotationBodyRenderer } from './AnnotationBodyRenderer';
 import { LanguageProvider } from '../utils/LanguageContext';
 import { normalizeAnnotationList } from '../utils/annotationNormalizer';
 import v2Characterization from '../test/fixtures/annotations/v2-characterization-page.json';
@@ -163,7 +163,7 @@ describe('linking bodies', () => {
         {...props}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Evidence/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select linked annotation/ }));
     expect(select).toHaveBeenCalledWith('w1', 'https://iiif.example.org/anno/1');
   });
 
@@ -193,13 +193,13 @@ describe('linking bodies', () => {
         {...props}
       />,
     );
-    const button = screen.getByRole('button', { name: /Evidence/ });
+    const button = screen.getByRole('button', { name: /Select linked annotation/ });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(button);
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('does not toggle the parent list item and supports a custom label', () => {
+  it('does not toggle the parent list item and supports a custom caption', () => {
     const parent = vi.fn();
     render(
       <ul>
@@ -209,13 +209,14 @@ describe('linking bodies', () => {
             windowId="w1"
             selectAnnotation={vi.fn()}
             canvasAnnotationIds={['https://iiif.example.org/anno/1']}
-            labels={{ evidence: 'Preuve' }}
+            labels={{ linkedAnnotations: 'Preuve' }}
             {...props}
           />
         </li>
       </ul>,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Preuve/ }));
+    expect(screen.getByRole('group', { name: 'Preuve' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Select linked annotation/ }));
     expect(parent).not.toHaveBeenCalled();
   });
 });
@@ -242,6 +243,13 @@ describe('Choice', () => {
     expect(screen.getByRole('link', { name: 'Concept' })).toBeInTheDocument();
   });
 
+  it('renders a Choice nested as deep as the body model reads it', () => {
+    let body: AnnotationBody = text('deep');
+    for (let i = 0; i < 4; i++) body = choice([body]);
+    renderIn('en', <AnnotationBodyRenderer body={body} {...props} />);
+    expect(screen.getByText('deep')).toBeInTheDocument();
+  });
+
   it('bounds the nesting depth', () => {
     let body: AnnotationBody = text('deep');
     for (let i = 0; i < 6; i++) body = choice([body]);
@@ -255,7 +263,6 @@ describe('Choice', () => {
       { type: 'TextualBody', value: 'Hallo', language: ['de'] },
       { type: 'TextualBody', value: 'Bonjour', language: ['en', 'fr'] },
     ] as unknown as AnnotationBody[];
-    expect(pickChoiceItem({ type: 'Choice', items }, ['fr'])).toBe(items[2]);
     renderIn('fr', <AnnotationBodyRenderer body={{ type: 'Choice', items }} {...props} />);
     expect(screen.getByText('Bonjour')).toBeInTheDocument();
   });
@@ -284,11 +291,5 @@ describe('Choice', () => {
     renderIn('fr', <AnnotationBodyRenderer body={ann.body} {...props} />);
     expect(screen.getByText('Bonjour')).toBeInTheDocument();
     expect(screen.queryByText('Hello')).toBeNull();
-  });
-
-  it('pickChoiceItem copes with empty items and a "__proto__" language', () => {
-    expect(pickChoiceItem({ type: 'Choice', items: [] }, ['en'])).toBeUndefined();
-    const items = [text('a', 'en'), text('b', '__proto__')];
-    expect(pickChoiceItem({ type: 'Choice', items }, ['en'])).toBe(items[0]);
   });
 });

@@ -17,7 +17,7 @@
  */
 
 // Main plugin export
-export { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin } from './plugin';
+export { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, pointMarkersPlugin, localizedLinksPlugin } from './plugin';
 export { scientificAnnotationPlugin as default } from './plugin';
 
 // Individual components for custom use
@@ -28,6 +28,10 @@ export {
   TextualBody,
   SpecificResourceBody,
   EvidenceLinkBody,
+  LinkedAnnotationList,
+  ClassificationCard,
+  TermChip,
+  AnnotationCardMenu,
   SpectrumPlot,
   AnnotationBodyRenderer,
   MetadataDisplay,
@@ -44,6 +48,11 @@ export type {
   TextualBodyProps,
   SpecificResourceBodyProps,
   EvidenceLinkBodyProps,
+  LinkedAnnotationListProps,
+  ClassificationCardProps,
+  TermChipProps,
+  TermChipAction,
+  AnnotationCardMenuProps,
   SpectrumPlotProps,
   SpectrumPlotLabels,
   AnnotationBodyRendererProps,
@@ -84,6 +93,9 @@ export type {
   TextualBody as TextualBodyType,
   SpecificResourceBody as SpecificResourceBodyType,
   ChoiceBody as ChoiceBodyType,
+  CompositeBody as CompositeBodyType,
+  ListBody as ListBodyType,
+  IndependentsBody as IndependentsBodyType,
   AnnotationBody,
   IIIFAnnotation,
   // Dataset types
@@ -100,6 +112,7 @@ export type {
   MiradorPlugin,
   MiradorWindowConfig,
   MiradorInstance,
+  ScientificAnnotationsConfig,
 } from './types';
 
 // Type guards
@@ -109,6 +122,9 @@ export {
   isTextualBody,
   isSpecificResourceBody,
   isChoiceBody,
+  isCompositeBody,
+  isListBody,
+  isIndependentsBody,
   isLinkingBody,
   srSourceId,
   srLabel,
@@ -130,6 +146,8 @@ export {
   sanitizeText,
   validateContentType,
   parseXyReading,
+  filterLinksByLanguage,
+  linkLanguages,
   annotationPostprocessor,
   createAnnotationPostprocessor,
   transformPointAnnotations,
@@ -147,6 +165,7 @@ export {
   CONTENT_STATE_MAX_BYTES,
   CONTENT_STATE_MAX_TARGETS,
 } from './utils';
+export type { PostprocessorOptions, SelectorDisplayOptions, AreaStyle } from './utils';
 export type {
   ContentStateInput,
   ContentStateRegion,

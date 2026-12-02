@@ -27,7 +27,9 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { DatasetBody as DatasetBodyType, LocalizedString } from '../types/iiif';
-import type { SpectrumData, FetchStatus, DatasetRequestOptions } from '../types/dataset';
+import type { SpectrumData, FetchStatus, DatasetRequestOptions, DatasetErrorReason } from '../types/dataset';
+import { DATASET_ERROR_MESSAGES, isRetryable } from '../services/datasetErrors';
+import { logFailure } from '../utils/userFacingError';
 import { fetchDataset, fetchDatasetFile, abortFetch, validateDatasetUrl, datasetCacheKey } from '../services/datasetFetcher';
 import {
   configureDatasetAuth,
@@ -36,7 +38,6 @@ import {
 } from '../services/datasetAuth';
 import type { DatasetAuthHandler } from '../services/datasetAuth';
 import { datasetCache } from '../services/datasetCache';
-import { isValidUrl } from '../utils/security';
 import { parseXyReading } from '../utils/xyReading';
 import { hasExtension, resolveDownloadName, sanitizeFileName } from '../utils/downloadName';
 import { getLocalizedString } from '../utils/localization';
@@ -248,6 +249,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   const [status, setStatus] = useState<FetchStatus>('idle');
   const [data, setData] = useState<SpectrumData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorReason, setErrorReason] = useState<DatasetErrorReason | undefined>();
   const [authRequired, setAuthRequired] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -310,13 +312,16 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
 
   const handleFetch = useCallback(async () => {
     if (!validation.valid) {
-      setError(validation.error || 'Invalid dataset');
+      const reason = validation.reason ?? 'invalid-url';
+      setError(DATASET_ERROR_MESSAGES[reason]);
+      setErrorReason(reason);
       setStatus('error');
       return;
     }
 
     setStatus('loading');
     setError(null);
+    setErrorReason(undefined);
     setAuthRequired(false);
 
     const load = () =>
@@ -346,7 +351,8 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       setExpanded(true);
       onDataLoaded?.(body.id, result.data);
     } else {
-      setError(result.error || 'Failed to load dataset');
+      setError(result.error || DATASET_ERROR_MESSAGES.unknown);
+      setErrorReason(result.errorReason);
       setAuthRequired(result.authRequired === true);
       setStatus('error');
     }
@@ -374,7 +380,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
     } catch (err) {
       // A host onAuthRequired may reject (e.g. the user closed the popup); recover quietly
       // rather than surface an unhandled rejection. The user can Retry.
-      console.debug('[mirador-xyviewer] sign-in did not complete:', err);
+      logFailure('sign-in did not complete', { error: err });
     } finally {
       if (mountedRef.current) setSigningIn(false);
     }
@@ -414,7 +420,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       await triggerDownload(url, fallbackName, label);
     } catch (err) {
       if (!(err as { authRequired?: boolean }).authRequired || !authHandler) {
-        console.debug('[mirador-xyviewer] could not open dataset resource:', err);
+        logFailure('dataset resource could not be opened', { url, error: err });
         return;
       }
       setSigningIn(true);
@@ -426,7 +432,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
         if (!mountedRef.current) return;
         await triggerDownload(url, fallbackName, label);
       } catch (signInErr) {
-        console.debug('[mirador-xyviewer] could not open dataset resource after sign-in:', signInErr);
+        logFailure('dataset resource could not be opened after sign-in', { url, error: signInErr });
       } finally {
         if (mountedRef.current) setSigningIn(false);
       }
@@ -482,7 +488,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
   // proprietary): the latter is not an error — we say so and link to the
   // resource itself (the annotation's seeAlso links are rendered above).
   if (!validation.valid) {
-    if (isValidUrl(body.id)) {
+    if (validation.reason === 'unsupported-format') {
       return (
         <Box sx={{ my: 1 }}>
           <Alert severity="warning" sx={{ py: 0.5 }}>
@@ -501,7 +507,7 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
       <Box sx={{ my: 1 }}>
         <Alert severity="warning" sx={{ py: 0.5 }}>
           <Typography variant="body2">
-            {validation.error || 'Invalid dataset configuration'}
+            {DATASET_ERROR_MESSAGES['invalid-url']}
           </Typography>
         </Alert>
       </Box>
@@ -546,18 +552,22 @@ export const DatasetBody: React.FC<DatasetBodyProps> = ({
             onRetry={handleRetry}
           />
         ) : (
-          // Genuinely broken (404 / network / parse): the loud error + Retry.
+          // Broken: friendly message; Retry only when a retry can help.
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Alert
-              severity="error"
+              severity={isRetryable(errorReason) ? 'error' : 'warning'}
               sx={{ py: 0, flexGrow: 1 }}
               action={
-                <IconButton size="small" onClick={handleRetry} aria-label="Retry">
-                  <RefreshIcon fontSize="small" />
-                </IconButton>
+                isRetryable(errorReason) ? (
+                  <IconButton size="small" onClick={handleRetry} aria-label="Retry">
+                    <RefreshIcon fontSize="small" />
+                  </IconButton>
+                ) : undefined
               }
             >
-              <Typography variant="body2">{error || 'Error'}</Typography>
+              <Typography variant="body2">
+                {(error || 'Error') + (errorReason === 'too-large' && rawLink ? ' Download the raw data instead.' : '')}
+              </Typography>
             </Alert>
           </Box>
         ))}

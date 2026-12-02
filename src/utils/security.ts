@@ -57,16 +57,52 @@ function stripTagsOnce(text: string): string {
  * (React already escapes text children).
  */
 export function sanitizeText(text: string): string {
-  // Strip tags until nothing changes, so removing one tag cannot assemble another
-  // (bounded passes; anything left is escaped below anyway).
+  // Escape remaining special characters
+  return escapeHtml(stripTags(text));
+}
+
+/**
+ * Strip HTML tags in linear time, without escaping (for text React renders as text).
+ * Repeats until stable, so removing one tag cannot assemble another (bounded passes).
+ */
+export function stripTags(text: string): string {
   let stripped = text;
   for (let pass = 0; pass < MAX_STRIP_PASSES; pass++) {
     const next = stripTagsOnce(stripped);
     if (next === stripped) break;
     stripped = next;
   }
-  // Escape remaining special characters
-  return escapeHtml(stripped);
+  return stripped;
+}
+
+const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** Decode the common named and numeric HTML entities (single pass, no DOM). */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,6}));/g, (m, dec, hex, name) => {
+    if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? m;
+    const cp = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+    return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : m;
+  });
+}
+
+// A complete tag: a name ended by `>`, `/` or white space (`<Sn, Cu>` is prose).
+// `[^<>]*` cannot cross another `<`, so attempts never overlap (linear).
+const COMPLETE_TAG = /<\/?[a-z][a-z0-9-]*(?:[\s/][^<>]*)?>/i;
+
+/** Whether a string carries markup: a complete tag or a closed comment. A lone `<` in prose is text. */
+export function looksLikeMarkup(text: string): boolean {
+  if (COMPLETE_TAG.test(text)) return true;
+  const open = text.indexOf('<!--');
+  return open !== -1 && text.indexOf('-->', open + 4) !== -1;
+}
+
+/**
+ * Plain text of a metadata value. IIIF allows minimal HTML in values (Presentation 3 §4.5),
+ * so markup is stripped and entities decoded; markup-free values are returned unchanged.
+ */
+export function metadataPlainText(value: string): string {
+  return looksLikeMarkup(value) ? decodeEntities(stripTags(value)).trim() : value;
 }
 
 /**

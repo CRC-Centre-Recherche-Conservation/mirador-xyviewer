@@ -117,13 +117,34 @@ export interface ChoiceBody extends BaseBody {
   items: AnnotationBody[];
 }
 
+/**
+ * Case 6: Composite / List / Independents (WADM multiplicity constructs, non-normative and rare
+ * in IIIF) - read tolerantly. `items` are normalized bodies, each keeping its own `purpose`.
+ * Composite: parts of one whole; List: ordered; Independents: unrelated bodies.
+ */
+interface MultiBody extends BaseBody {
+  items: AnnotationBody[];
+}
+export interface CompositeBody extends MultiBody {
+  type: 'Composite';
+}
+export interface ListBody extends MultiBody {
+  type: 'List';
+}
+export interface IndependentsBody extends MultiBody {
+  type: 'Independents';
+}
+
 /** Union of all supported body types (normalized model == v3). */
 export type AnnotationBodyV3 =
   | ManifestBody
   | DatasetBody
   | TextualBody
   | SpecificResourceBody
-  | ChoiceBody;
+  | ChoiceBody
+  | CompositeBody
+  | ListBody
+  | IndependentsBody;
 export type AnnotationBody = AnnotationBodyV3;
 
 /** Raw v2 annotation body (the `resource` field; arrays handled by the mapper). */
@@ -170,6 +191,8 @@ export interface SeeAlsoEntryV3 {
   label?: LocalizedString;
   format?: string;
   profile?: string;
+  /** BCP 47 tag(s) the resource is written in (v3 list; v2 `language` may be a string). */
+  language?: string | string[];
 }
 export type SeeAlsoEntry = SeeAlsoEntryV3;
 
@@ -180,6 +203,7 @@ export interface SeeAlsoEntryV2 {
   label?: LocalizedStringV2;
   format?: string;
   profile?: string;
+  language?: string | string[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -197,6 +221,10 @@ export interface AnnotationV3 {
   label?: LocalizedString;
   metadata?: MetadataEntry[];
   seeAlso?: SeeAlsoEntry | SeeAlsoEntry[];
+  /** Human-readable page about the annotation (IIIF `homepage`); read defensively, producers vary. */
+  homepage?: SeeAlsoEntry | SeeAlsoEntry[];
+  /** Alternative representations, e.g. a downloadable file (IIIF `rendering`). */
+  rendering?: SeeAlsoEntry | SeeAlsoEntry[];
 }
 export type IIIFAnnotation = AnnotationV3;
 
@@ -213,6 +241,10 @@ export interface AnnotationV2 {
   label?: LocalizedStringV2;
   metadata?: MetadataEntryV2[];
   seeAlso?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
+  /** Human-readable page (becomes v3 `homepage`). */
+  related?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
+  /** Alternative representation (stays `rendering` in v3). */
+  rendering?: SeeAlsoEntryV2 | SeeAlsoEntryV2[];
   [key: string]: unknown;
 }
 
@@ -259,6 +291,30 @@ export function isSpecificResourceBody(body: AnnotationBody): body is SpecificRe
 
 export function isChoiceBody(body: AnnotationBody): body is ChoiceBody {
   return body.type === 'Choice' && Array.isArray((body as ChoiceBody).items);
+}
+
+export function isCompositeBody(body: AnnotationBody): body is CompositeBody {
+  return body.type === 'Composite' && Array.isArray((body as CompositeBody).items);
+}
+
+export function isListBody(body: AnnotationBody): body is ListBody {
+  return body.type === 'List' && Array.isArray((body as ListBody).items);
+}
+
+export function isIndependentsBody(body: AnnotationBody): body is IndependentsBody {
+  return body.type === 'Independents' && Array.isArray((body as IndependentsBody).items);
+}
+
+/** Deepest nesting walked in Choice / Composite / List / Independents bodies. */
+export const MAX_BODY_DEPTH = 4;
+
+/** A multiplicity body holding `items` (Choice, Composite, List or Independents). */
+export function isItemsBody(
+  body: AnnotationBody
+): body is ChoiceBody | CompositeBody | ListBody | IndependentsBody {
+  return (
+    isChoiceBody(body) || isCompositeBody(body) || isListBody(body) || isIndependentsBody(body)
+  );
 }
 
 /** Purposes of a body, keeping only strings (producer data is untrusted). */

@@ -7,7 +7,7 @@
 
 import Mirador from 'mirador';
 import { miradorImageToolsPlugin } from 'mirador-image-tools';
-import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, annotationPostprocessor } from '../src';
+import { scientificAnnotationPlugin, imageComparisonPlugin, metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, pointMarkersPlugin, localizedLinksPlugin, annotationPostprocessor } from '../src';
 import { setupDemoAuth, rewriteBackendUrls } from './demo-auth';
 import { contentStateFromLocation, createContentStateOpener, openContentState, setupContentStateInputs } from './contentStateInputs';
 import { openLocalFilePlugins } from './openLocalFilePlugin';
@@ -21,6 +21,28 @@ import { openLocalFilePlugins } from './openLocalFilePlugin';
 // also registered in the catalog so both IIIF versions are available from
 // Mirador's own "Add resource" UI.
 const EMMSM_MANIFEST = 'https://emmsm.unicaen.fr/manifests/Avranches_BM_59.json';
+// The INHA thesaurus holds both colours and layers under one host, so the host alone cannot tell
+// the rows apart: the demo names the concepts of the sample data. Loterre terms are all elements.
+const INHA_GROUPS: Record<string, string> = {
+  'd549884f-ed29-4a28-87c8-07311d9a14ad': 'Colour', // Blue
+  '65911707-7503-4511-a7f8-50d7950e8178': 'Colour', // Orange
+  '40a69b4b-2477-4c60-b301-4fc97cb6bcc8': 'Layer', // Colored layer
+};
+
+function demoPropertyGroupOf(uri: string): string | undefined {
+  try {
+    const { hostname, pathname } = new URL(uri);
+    if (hostname === 'data.loterre.fr') return 'Elements';
+    if (hostname === 'thesaurus.inha.fr') {
+      const id = pathname.split('/').pop() ?? '';
+      return Object.prototype.hasOwnProperty.call(INHA_GROUPS, id) ? INHA_GROUPS[id] : undefined;
+    }
+  } catch {
+    // not a URL: no group
+  }
+  return undefined;
+}
+
 const V3_MANIFEST = `${import.meta.env.BASE_URL}avranches-manifest-v3.json`;
 
 // Canvases (…/AVRANCHES_MS059/<N>) for which a v2 annotation list is bundled.
@@ -130,6 +152,16 @@ function initMirador() {
         { manifestId: EMMSM_MANIFEST },
         { manifestId: V3_MANIFEST },
       ],
+      // Host options of the scientific annotation plugin.
+      scientificAnnotations: {
+        labels: {
+          linkedAnnotations: 'Evidence',
+          linkUnavailable: 'Evidence not available in this viewer',
+        },
+        propertyGroupOf: demoPropertyGroupOf,
+        linkSubtitleMetadataLabel: 'Technique',
+        hiddenFilterGroups: ['Identified materials'],
+      },
       // Mirador configuration
       window: {
         allowClose: true,
@@ -142,8 +174,6 @@ function initMirador() {
         // Widen the side panel (annotations / analyses) beyond Mirador's 235px default so the
         // spectrum plots have room to breathe.
         defaultSidebarPanelWidth: 360,
-        // Show annotation markers on canvas for every window (else only on hover).
-        highlightAllAnnotations: true,
         panels: {
           annotations: true,
           info: true,
@@ -186,8 +216,8 @@ function initMirador() {
         postprocessors: [injectAvranchesAnnotations, rewriteBackendUrls, annotationPostprocessor],
       },
     },
-    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus)
-    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, ...metadataFiltersPlugin, selectionHighlightPlugin, searchResultFocusPlugin, ...openLocalFilePlugins]
+    // Pass the plugins (image tools + scientific annotation + image comparison + metadata filters + selection highlight + search result focus + localized links)
+    [...miradorImageToolsPlugin, scientificAnnotationPlugin, imageComparisonPlugin, ...metadataFiltersPlugin, selectionHighlightPlugin, pointMarkersPlugin, searchResultFocusPlugin, localizedLinksPlugin, ...openLocalFilePlugins]
   );
 
   // Demo-only: the full carto-chimie auth story on REAL data — one Sign-in unlocks the
@@ -208,6 +238,7 @@ function initMirador() {
     console.log('%c[XYViewer] Image comparison plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Metadata filters plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Selection highlight plugin loaded', 'color: #4CAF50; font-weight: bold');
+    console.log('%c[XYViewer] Point markers plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('%c[XYViewer] Search result focus plugin loaded', 'color: #4CAF50; font-weight: bold');
     console.log('[XYViewer] Supported body types: Manifest, Dataset, TextualBody');
   }

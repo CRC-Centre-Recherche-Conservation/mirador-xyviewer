@@ -6,16 +6,19 @@
 import type {
   SpectrumData,
   DatasetFetchResult,
+  DatasetErrorReason,
   DatasetRequestContext,
   DatasetRequestOptions,
   DatasetRequestProvider,
 } from '../types/dataset';
 import { ALLOWED_MIME_TYPES, MAX_DATASET_SIZE, MAX_DOWNLOAD_SIZE, isAllowedMimeType } from '../types/dataset';
 import { isValidUrl, validateContentType } from '../utils/security';
+import { DATASET_ERROR_MESSAGES, DatasetFetchError, classifyError, logDatasetFailure, reasonFromStatus } from './datasetErrors';
 import { datasetCache } from './datasetCache';
 import { parseDataset } from './datasetParser';
 import { parseXyReading } from '../utils/xyReading';
 import { filenameFromContentDisposition } from '../utils/downloadName';
+import { redactUrl } from '../utils/userFacingError';
 
 /** Active abort controllers by URL */
 const abortControllers = new Map<string, AbortController>();
@@ -117,7 +120,7 @@ export async function fetchDatasetFile(
   context?: DatasetRequestContext
 ): Promise<{ blob: Blob; filename: string }> {
   if (!isValidUrl(url)) {
-    throw new Error('Invalid URL: Only http/https protocols are allowed');
+    throw new DatasetFetchError('invalid-url', DATASET_ERROR_MESSAGES['invalid-url']);
   }
   const { credentials, headers } = await resolveRequestOptions(url, options, context);
   const response = await fetch(url, { method: 'GET', headers, credentials });
@@ -125,12 +128,13 @@ export async function fetchDatasetFile(
     if (response.status === 401 || response.status === 403) {
       throw new DatasetAuthError('Access denied — sign in to download this file.');
     }
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    const reason = reasonFromStatus(response.status);
+    throw new DatasetFetchError(reason, DATASET_ERROR_MESSAGES[reason], response.status, response.statusText);
   }
   // Only readable cross-origin when the server exposes Content-Disposition (CORS).
   const filename = filenameFromContentDisposition(response.headers?.get?.('content-disposition'));
   const contentType = response.headers?.get?.('content-type') ?? '';
-  const tooLarge = () => new Error(`File exceeds maximum download size of ${MAX_DOWNLOAD_SIZE} bytes`);
+  const tooLarge = () => new DatasetFetchError('too-large', 'This file is too large to download here.');
   const declared = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(declared) && declared > MAX_DOWNLOAD_SIZE) throw tooLarge();
 
@@ -165,6 +169,25 @@ export async function fetchDatasetBlob(
   return (await fetchDatasetFile(url, options, context)).blob;
 }
 
+/** Auth failures keep their own message; everything else is classified. */
+function authOrError(error: unknown, logUrl?: string): DatasetFetchResult {
+  if (error instanceof DatasetAuthError) {
+    return { status: 'error', error: error.message, authRequired: true };
+  }
+  return errorResult(classifyError(error), error, logUrl);
+}
+
+/** Error result with the friendly message for a reason. */
+function errorResult(reason: DatasetErrorReason, error: unknown, url?: string): DatasetFetchResult {
+  if (url) logDatasetFailure(url, reason, error);
+  return {
+    status: 'error',
+    error: DATASET_ERROR_MESSAGES[reason],
+    errorReason: reason,
+    ...(error instanceof DatasetAuthError ? { authRequired: true } : {}),
+  };
+}
+
 /**
  * Fetch and parse a dataset
  * Returns cached data if available, otherwise fetches.
@@ -180,18 +203,16 @@ export async function fetchDataset(
 ): Promise<DatasetFetchResult> {
   // Validate URL
   if (!isValidUrl(url)) {
-    return {
-      status: 'error',
-      error: 'Invalid URL: Only http/https protocols are allowed',
-    };
+    return errorResult('invalid-url', new DatasetFetchError('invalid-url', 'Only http/https protocols are allowed'), url);
   }
 
   // Validate declared MIME type
   if (!isAllowedMimeType(declaredMimeType)) {
-    return {
-      status: 'error',
-      error: `Unsupported MIME type: ${declaredMimeType}. Allowed: ${ALLOWED_MIME_TYPES.join(', ')}`,
-    };
+    return errorResult(
+      'unsupported-format',
+      new DatasetFetchError('unsupported-format', `Unsupported MIME type: ${declaredMimeType}`),
+      url
+    );
   }
 
   const cacheKey = datasetCacheKey(url, xyReading);
@@ -209,11 +230,13 @@ export async function fetchDataset(
       const data = await pending;
       return { status: 'success', data };
     } catch (error) {
-      return {
-        status: 'error',
-        error: error instanceof Error ? error.message : 'Request failed',
-        ...(error instanceof DatasetAuthError ? { authRequired: true } : {}),
-      };
+      // The owner was aborted by another caller (or a remount): fetch on our own instead of
+      // reporting an abort nobody asked for. The finished request is no longer registered.
+      if (error instanceof Error && error.name === 'AbortError' && datasetCache.getPendingRequest(cacheKey) !== pending) {
+        return fetchDataset(url, declaredMimeType, label, options, context, xyReading);
+      }
+      // The request owner logs; a waiter only reports.
+      return authOrError(error);
     }
   }
 
@@ -233,11 +256,7 @@ export async function fetchDataset(
     if (error instanceof Error && error.name === 'AbortError') {
       return { status: 'error', error: 'Request aborted' };
     }
-    return {
-      status: 'error',
-      error: error instanceof Error ? error.message : 'Failed to fetch dataset',
-      ...(error instanceof DatasetAuthError ? { authRequired: true } : {}),
-    };
+    return authOrError(error, url);
   } finally {
     abortControllers.delete(cacheKey);
   }
@@ -275,30 +294,35 @@ async function performFetch(
       // The thrown message surfaces in the DatasetBody Alert, so keep it
       // user-facing; the developer hint goes to the console instead.
       console.debug(
-        `[XYViewer] ${response.status} fetching dataset ${url}. If it is access-controlled, ` +
+        `[XYViewer] ${response.status} fetching dataset ${redactUrl(url)}. If it is access-controlled, ` +
           'provide credentials via configureDatasetRequests().'
       );
       throw new DatasetAuthError('Access denied — you may need to sign in to view this dataset.');
     }
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    throw new DatasetFetchError(
+      reasonFromStatus(response.status),
+      'HTTP error',
+      response.status,
+      response.statusText
+    );
   }
 
   // Validate Content-Type from server
   const contentType = response.headers.get('Content-Type');
   if (contentType && !validateContentType(contentType, ALLOWED_MIME_TYPES)) {
-    throw new Error(`Server returned invalid Content-Type: ${contentType}`);
+    throw new DatasetFetchError('unsupported-format', `Server returned invalid Content-Type: ${contentType}`);
   }
 
   // Check Content-Length if available
   const contentLength = response.headers.get('Content-Length');
   if (contentLength && parseInt(contentLength, 10) > MAX_DATASET_SIZE) {
-    throw new Error(`Dataset too large: ${contentLength} bytes (max: ${MAX_DATASET_SIZE})`);
+    throw new DatasetFetchError('too-large', `Dataset too large: ${contentLength} bytes (max: ${MAX_DATASET_SIZE})`);
   }
 
   // Read response with size limit
   const reader = response.body?.getReader();
   if (!reader) {
-    throw new Error('Unable to read response body');
+    throw new DatasetFetchError('unknown', 'Unable to read response body');
   }
 
   const chunks: Uint8Array[] = [];
@@ -311,7 +335,7 @@ async function performFetch(
     totalSize += value.length;
     if (totalSize > MAX_DATASET_SIZE) {
       reader.cancel();
-      throw new Error(`Dataset exceeds maximum size of ${MAX_DATASET_SIZE} bytes`);
+      throw new DatasetFetchError('too-large', `Dataset exceeds maximum size of ${MAX_DATASET_SIZE} bytes`);
     }
 
     chunks.push(value);
@@ -326,7 +350,12 @@ async function performFetch(
   const actualMimeType = contentType?.split(';')[0].trim() || declaredMimeType;
 
   // Parse the dataset
-  const data = parseDataset(content, url, label, actualMimeType, xyReading);
+  let data: SpectrumData;
+  try {
+    data = parseDataset(content, url, label, actualMimeType, xyReading);
+  } catch (error) {
+    throw new DatasetFetchError('unsupported-format', error instanceof Error ? error.message : 'Parse failed');
+  }
 
   // Cache the result
   datasetCache.set(cacheKey, data);
@@ -338,13 +367,16 @@ async function performFetch(
  * Prevalidate a dataset URL without fetching
  * Useful for showing validation status in UI
  */
-export function validateDatasetUrl(url: string, mimeType: string): { valid: boolean; error?: string } {
+export function validateDatasetUrl(
+  url: string,
+  mimeType: string
+): { valid: boolean; error?: string; reason?: 'invalid-url' | 'unsupported-format' } {
   if (!isValidUrl(url)) {
-    return { valid: false, error: 'Invalid URL: Only http/https protocols are allowed' };
+    return { valid: false, reason: 'invalid-url', error: 'Invalid URL: Only http/https protocols are allowed' };
   }
 
   if (!isAllowedMimeType(mimeType)) {
-    return { valid: false, error: `Unsupported MIME type: ${mimeType}` };
+    return { valid: false, reason: 'unsupported-format', error: `Unsupported MIME type: ${mimeType}` };
   }
 
   return { valid: true };

@@ -15,7 +15,6 @@ import React from 'react';
 import { Box, Divider } from '@mui/material';
 import type {
   AnnotationBody,
-  ChoiceBody,
   LocalizedString,
   DatasetBody as DatasetBodyType,
   SpecificResourceBody as SpecificResourceBodyType,
@@ -26,9 +25,8 @@ import {
   isTextualBody,
   isSpecificResourceBody,
   isChoiceBody,
+  MAX_BODY_DEPTH,
   isLinkingBody,
-  stringPurposes,
-  stringLanguages,
   normalizeBody,
 } from '../types/iiif';
 import { ErrorBoundary, ErrorNotice } from './ErrorBoundary';
@@ -36,31 +34,23 @@ import { ManifestBody } from './ManifestBody';
 import { DatasetBody } from './DatasetBody';
 import { TextualBody } from './TextualBody';
 import { SpecificResourceBody } from './SpecificResourceBody';
-import { EvidenceLinkBody } from './EvidenceLinkBody';
-import { pickLanguageKey } from '../utils/localization';
+import { LinkedAnnotationList } from './LinkedAnnotationList';
+import { pickChoiceItem, selectLanguageVariants } from '../utils/bodySelection';
 import { useLanguagePreferences } from '../utils/LanguageContext';
 import type { SpectrumData, DatasetRequestOptions } from '../types/dataset';
+import type { AnnotationBodyLabels } from '../types/mirador';
 
-/** User-facing strings, overridable by the host. */
-export interface AnnotationBodyLabels {
-  /** Linking button (default "Evidence"). */
-  evidence?: string;
-  /** Tooltip of a linking button whose target is not on the canvas. */
-  evidenceUnavailable?: string;
-  /** Caption per SpecificResource purpose (default: the purpose itself). */
-  purposes?: Record<string, string>;
-}
+export type { AnnotationBodyLabels };
 
 /** Selection wiring for linking bodies. */
 interface LinkingProps {
+  /** Id of the annotation these bodies belong to (origin of followed links). */
+  annotationId?: string;
   windowId?: string;
   selectAnnotation?: (windowId: string, annotationId: string) => void;
   canvasAnnotationIds?: Iterable<string>;
   labels?: AnnotationBodyLabels;
 }
-
-/** Deepest Choice-in-Choice nesting rendered. */
-const MAX_CHOICE_DEPTH = 3;
 
 export interface AnnotationBodyRendererProps extends LinkingProps {
   /** The annotation body (single or array) */
@@ -83,52 +73,6 @@ export interface AnnotationBodyRendererProps extends LinkingProps {
   onAuthRequired?: (body: DatasetBodyType) => void | Promise<void>;
   /** Mirador HTML sanitization rule set for text/html bodies (default 'iiif'). */
   ruleSet?: string;
-}
-
-/**
- * Among TextualBodies that differ only by language (same type, purpose and format),
- * keep the reader's language (IIIF §4.4 / W3C `language`). Bodies without a
- * language, bodies that are alone in their group and non-textual bodies are kept;
- * order is preserved.
- * @internal Exposed for tests; not part of the public API.
- */
-export function selectLanguageVariants(
-  bodies: AnnotationBody[],
-  preferredLanguages: string[]
-): AnnotationBody[] {
-  const groups = new Map<string, string[]>();
-  const groupKey = (b: AnnotationBody) =>
-    JSON.stringify([b.type, stringPurposes(b).sort(), b.format ?? '']);
-  // Only a single string `language` tags a TextualBody variant; other shapes are left alone.
-  const langOf = (b: AnnotationBody): string | undefined =>
-    isTextualBody(b) && typeof b.language === 'string' && b.language ? b.language : undefined;
-
-  for (const b of bodies) {
-    const lang = langOf(b);
-    if (!lang) continue;
-    const k = groupKey(b);
-    const langs = groups.get(k) ?? [];
-    if (!langs.some((l) => l.toLowerCase() === lang.toLowerCase())) langs.push(lang);
-    groups.set(k, langs);
-  }
-
-  const chosen = new Map<string, string>();
-  for (const [k, langs] of groups) {
-    if (langs.length < 2) continue;
-    // Null prototype: `language` is untrusted and may be "__proto__".
-    const map = Object.create(null) as LocalizedString;
-    for (const l of langs) map[l] = [l];
-    const picked = pickLanguageKey(map, preferredLanguages);
-    if (picked) chosen.set(k, picked.toLowerCase());
-  }
-  if (chosen.size === 0) return bodies;
-
-  return bodies.filter((b) => {
-    const lang = langOf(b);
-    if (!lang) return true;
-    const picked = chosen.get(groupKey(b));
-    return picked === undefined || lang.toLowerCase() === picked;
-  });
 }
 
 /** A run of bodies rendered as one block: chips, linking buttons or a single other body. */
@@ -169,6 +113,7 @@ export const AnnotationBodyRenderer: React.FC<AnnotationBodyRendererProps> = ({
   requestOptions,
   onAuthRequired,
   ruleSet,
+  annotationId,
   windowId,
   selectAnnotation,
   canvasAnnotationIds,
@@ -203,6 +148,7 @@ export const AnnotationBodyRenderer: React.FC<AnnotationBodyRendererProps> = ({
               requestOptions={requestOptions}
               onAuthRequired={onAuthRequired}
               ruleSet={ruleSet}
+              annotationId={annotationId}
               windowId={windowId}
               selectAnnotation={selectAnnotation}
               canvasAnnotationIds={canvasAnnotationIds}
@@ -240,13 +186,13 @@ const SegmentView: React.FC<SegmentViewProps> = ({ segment, depth = 0, ...props 
 
   if (segment.kind === 'links') {
     return (
-      <EvidenceLinkBody
+      <LinkedAnnotationList
         bodies={segment.bodies}
+        ownerId={props.annotationId}
+        labels={props.labels}
         windowId={props.windowId}
         selectAnnotation={props.selectAnnotation}
         canvasAnnotationIds={props.canvasAnnotationIds}
-        label={props.labels?.evidence}
-        unavailableLabel={props.labels?.evidenceUnavailable}
       />
     );
   }
@@ -288,7 +234,7 @@ const SegmentView: React.FC<SegmentViewProps> = ({ segment, depth = 0, ...props 
 
   // Case 5: Choice - show one alternative through the normal routing
   if (isChoiceBody(body)) {
-    const item = depth < MAX_CHOICE_DEPTH ? pickChoiceItem(body, prefs) : undefined;
+    const item = depth < MAX_BODY_DEPTH ? pickChoiceItem(body, prefs) : undefined;
     if (!item) return null;
     const [inner] = toSegments([item]);
     return <SegmentView {...props} segment={inner} depth={depth + 1} />;
@@ -298,30 +244,5 @@ const SegmentView: React.FC<SegmentViewProps> = ({ segment, depth = 0, ...props 
   console.debug('[XYViewer] Unsupported annotation body type:', (body as { type?: unknown }).type);
   return null;
 };
-
-/**
- * The Choice item to show (WADM §4.3, IIIF cookbook 0346): the one in the reader's
- * language, else the first.
- * @internal Exposed for tests; not part of the public API.
- */
-export function pickChoiceItem(
-  choice: ChoiceBody,
-  preferredLanguages: string[]
-): AnnotationBody | undefined {
-  const items = choice.items.filter((i) => i && typeof i === 'object');
-  // Null prototype: `language` is untrusted and may be "__proto__".
-  const map = Object.create(null) as LocalizedString;
-  for (const i of items) for (const lang of stringLanguages(i)) map[lang] = [lang];
-  const picked = pickLanguageKey(map, preferredLanguages);
-  // pickLanguageKey falls back to any key: only keep a real match for the reader.
-  const primary = (t: string) => t.toLowerCase().split(/[-_]/)[0];
-  if (picked && preferredLanguages.some((p) => p && primary(p) === primary(picked))) {
-    const match = items.find((i) =>
-      stringLanguages(i).some((l) => l.toLowerCase() === picked.toLowerCase())
-    );
-    if (match) return match;
-  }
-  return items[0];
-}
 
 export default AnnotationBodyRenderer;

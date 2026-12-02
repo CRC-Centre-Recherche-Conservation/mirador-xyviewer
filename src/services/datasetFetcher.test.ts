@@ -10,6 +10,7 @@
  * assigns global.fetch = vi.fn()).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { DATASET_ERROR_MESSAGES } from './datasetErrors';
 import { MAX_DATASET_SIZE } from '../types/dataset';
 import type { SpectrumData } from '../types/dataset';
 
@@ -41,6 +42,7 @@ vi.mock('./datasetParser', () => ({
 }));
 vi.mock('./datasetCache', () => ({ datasetCache: cache }));
 
+import { parseDataset } from './datasetParser';
 import { fetchDataset, fetchDatasetBlob, configureDatasetRequests, abortFetch, datasetCacheKey } from './datasetFetcher';
 import { MAX_DOWNLOAD_SIZE } from '../types/dataset';
 
@@ -80,13 +82,22 @@ describe('fetchDataset — validation guards', () => {
   it('rejects a non-http(s) URL', async () => {
     const res = await fetchDataset('ftp://x/y.csv', 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/Invalid URL/);
+    expect(res.errorReason).toBe('invalid-url');
   });
 
   it('rejects a disallowed declared MIME type', async () => {
     const res = await fetchDataset(URL_OK, 'application/pdf', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/Unsupported MIME type/);
+    expect(res.errorReason).toBe('unsupported-format');
+  });
+});
+
+describe('validateDatasetUrl', () => {
+  it('says which check failed, keeping valid and error', async () => {
+    const { validateDatasetUrl } = await import('./datasetFetcher');
+    expect(validateDatasetUrl(URL_OK, 'text/csv')).toEqual({ valid: true });
+    expect(validateDatasetUrl('ftp://x/y.csv', 'text/csv')).toMatchObject({ valid: false, reason: 'invalid-url', error: expect.any(String) });
+    expect(validateDatasetUrl(URL_OK, 'application/json')).toMatchObject({ valid: false, reason: 'unsupported-format', error: expect.any(String) });
   });
 });
 
@@ -121,7 +132,8 @@ describe('fetchDataset — cache and dedup', () => {
   it('surfaces an error from a failing pending request', async () => {
     cache.getPendingRequest.mockReturnValue(Promise.reject(new Error('boom')));
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
-    expect(res).toEqual({ status: 'error', error: 'boom' });
+    expect(res.errorReason).toBe('unknown');
+    expect(res.error).not.toMatch(/boom/);
   });
 });
 
@@ -139,8 +151,73 @@ describe('fetchDataset — network and response guards', () => {
     );
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/HTTP 404/);
+    expect(res.error).toBe(DATASET_ERROR_MESSAGES['not-found']);
+    expect(res.errorReason).toBe('not-found');
     expect(res.authRequired).toBeFalsy();
+  });
+
+  it.each([
+    [404, 'not-found'], [410, 'not-found'], [500, 'server'], [503, 'server'],
+    [429, 'rate-limited'], [504, 'timeout'], [418, 'unknown'],
+  ])('maps HTTP %i to %s without leaking the status', async (status, reason) => {
+    vi.mocked(global.fetch).mockResolvedValue(streamResponse('', { ok: false, status, statusText: 'Teapot' }));
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.errorReason).toBe(reason);
+    expect(res.error).toBe(DATASET_ERROR_MESSAGES[reason as keyof typeof DATASET_ERROR_MESSAGES]);
+    expect(res.error).not.toMatch(/HTTP|\d{3}|Teapot/);
+  });
+
+  it('maps a fetch TypeError to network', async () => {
+    vi.mocked(global.fetch).mockRejectedValue(new TypeError('Failed to fetch'));
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.errorReason).toBe('network');
+  });
+
+  it('maps a TimeoutError to timeout', async () => {
+    const e = new Error('t');
+    e.name = 'TimeoutError';
+    vi.mocked(global.fetch).mockRejectedValue(e);
+    expect((await fetchDataset(URL_OK, 'text/csv', 'L')).errorReason).toBe('timeout');
+  });
+
+  it('maps a parse failure to unsupported-format', async () => {
+    vi.mocked(global.fetch).mockResolvedValue(streamResponse('x'));
+    vi.mocked(parseDataset).mockImplementationOnce(() => {
+      throw new Error('Dataset is empty');
+    });
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.errorReason).toBe('unsupported-format');
+    expect(res.error).not.toMatch(/empty/);
+  });
+
+  it('maps an invalid URL to invalid-url', async () => {
+    const res = await fetchDataset('javascript:alert(1)', 'text/csv', 'L');
+    expect(res.errorReason).toBe('invalid-url');
+  });
+
+  it('logs once per failure with the URL stripped of query and fragment', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(global.fetch).mockResolvedValue(
+      streamResponse('', { ok: false, status: 404, statusText: 'Not Found' }),
+    );
+    await fetchDataset('http://example.org/d.csv?token=SECRET#frag', 'text/csv', 'L');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [prefix, detail] = warn.mock.calls[0];
+    expect(prefix).toMatch(/^\[XYViewer\]/);
+    expect(detail).toMatchObject({
+      reason: 'not-found', status: 404, statusText: 'Not Found', url: 'http://example.org/d.csv',
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/SECRET|frag/);
+    warn.mockRestore();
+  });
+
+  it('does not log twice when a pending request fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cache.getPendingRequest.mockReturnValue(Promise.reject(new TypeError('x')));
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.errorReason).toBe('network');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('errors when the server Content-Type is not allowed', async () => {
@@ -149,7 +226,8 @@ describe('fetchDataset — network and response guards', () => {
     );
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/invalid Content-Type/);
+    expect(res.errorReason).toBe('unsupported-format');
+    expect(res.error).not.toMatch(/Content-Type/);
   });
 
   it('errors when Content-Length exceeds the max', async () => {
@@ -158,7 +236,7 @@ describe('fetchDataset — network and response guards', () => {
     );
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/too large/);
+    expect(res.errorReason).toBe('too-large');
   });
 
   it('errors when the streamed body exceeds the max', async () => {
@@ -167,7 +245,7 @@ describe('fetchDataset — network and response guards', () => {
     vi.mocked(global.fetch).mockResolvedValue(streamResponse(big));
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/exceeds maximum size/);
+    expect(res.errorReason).toBe('too-large');
   });
 
   it('errors when the response has no readable body', async () => {
@@ -180,7 +258,7 @@ describe('fetchDataset — network and response guards', () => {
     } as unknown as Response);
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res.status).toBe('error');
-    expect(res.error).toMatch(/Unable to read response body/);
+    expect(res.errorReason).toBe('unknown');
   });
 
   it('maps an AbortError to "Request aborted"', async () => {
@@ -189,6 +267,28 @@ describe('fetchDataset — network and response guards', () => {
     vi.mocked(global.fetch).mockRejectedValue(abort);
     const res = await fetchDataset(URL_OK, 'text/csv', 'L');
     expect(res).toEqual({ status: 'error', error: 'Request aborted' });
+  });
+
+  it('does not log an abort', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const abort = new Error('aborted');
+    abort.name = 'AbortError';
+    vi.mocked(global.fetch).mockRejectedValue(abort);
+    await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('fetchDataset — waiter of an aborted request', () => {
+  it('fetches on its own instead of reporting "Request aborted"', async () => {
+    const aborted = Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    aborted.catch(() => {});
+    cache.getPendingRequest.mockReturnValueOnce(aborted);
+    vi.mocked(global.fetch).mockResolvedValue(streamResponse('x,y\n1,2\n3,4'));
+    const res = await fetchDataset(URL_OK, 'text/csv', 'L');
+    expect(res.status).toBe('success');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -293,6 +393,16 @@ describe('fetchDataset — IIIF Auth request options', () => {
     expect(debug).toHaveBeenCalledWith(expect.stringContaining('configureDatasetRequests'));
     debug.mockRestore();
   });
+
+  it('redacts the URL in the 401 console hint', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    vi.mocked(global.fetch).mockResolvedValue(
+      streamResponse('', { ok: false, status: 401, statusText: 'Unauthorized' }),
+    );
+    await fetchDataset(`${URL_OK}?sig=SECRET`, 'text/csv', 'L');
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('SECRET');
+    debug.mockRestore();
+  });
 });
 
 // --- Authenticated download ------------------------------------------------
@@ -329,13 +439,20 @@ describe('fetchDatasetBlob — authenticated download', () => {
     await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ authRequired: true });
   });
 
+  it('throws a classified friendly error, not the raw HTTP line', async () => {
+    vi.mocked(global.fetch).mockResolvedValue(blobResponse('x', { ok: false, status: 404, statusText: 'Not Found' }));
+    const err = await fetchDatasetBlob(URL_OK).catch((e) => e);
+    expect(err).toMatchObject({ name: 'DatasetFetchError', reason: 'not-found', status: 404 });
+    expect(err.message).not.toMatch(/HTTP|404/);
+  });
+
   it('rejects a declared Content-Length above the download cap', async () => {
     vi.mocked(global.fetch).mockResolvedValue({
       ok: true, status: 200, statusText: 'OK',
       headers: new Headers({ 'content-length': String(MAX_DOWNLOAD_SIZE + 1) }),
       blob: async () => new Blob(['x']),
     } as unknown as Response);
-    await expect(fetchDatasetBlob(URL_OK)).rejects.toThrow(/maximum download size/);
+    await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ reason: 'too-large', message: 'This file is too large to download here.' });
   });
 
   it('cancels the stream once the cap is exceeded', async () => {
@@ -347,7 +464,7 @@ describe('fetchDatasetBlob — authenticated download', () => {
       headers: new Headers(),
       body: { getReader: () => ({ read: async () => reads.shift(), cancel }) },
     } as unknown as Response);
-    await expect(fetchDatasetBlob(URL_OK)).rejects.toThrow(/maximum download size/);
+    await expect(fetchDatasetBlob(URL_OK)).rejects.toMatchObject({ reason: 'too-large', message: 'This file is too large to download here.' });
     expect(cancel).toHaveBeenCalled();
   });
 
@@ -364,7 +481,7 @@ describe('fetchDatasetBlob — authenticated download', () => {
   });
 
   it('rejects a non-http(s) URL before fetching', async () => {
-    await expect(fetchDatasetBlob('ftp://x/y.csv')).rejects.toThrow(/Invalid URL/);
+    await expect(fetchDatasetBlob('ftp://x/y.csv')).rejects.toMatchObject({ reason: 'invalid-url' });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
