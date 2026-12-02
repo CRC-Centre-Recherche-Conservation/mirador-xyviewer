@@ -13,6 +13,7 @@ import type { AnnotationBodyLabels } from '../types/mirador';
 import { annotationHeading } from '../utils/annotationTitle';
 import { classificationKind } from '../utils/classificationModel';
 import type { resolveLabels } from '../utils/annotationLabels';
+import { useLanguagePreferences } from '../utils/LanguageContext';
 import { bodyResourceIds } from '../utils/xyReading';
 import { AnnotationBodyRenderer } from './AnnotationBodyRenderer';
 import { AnnotationCardMenu } from './AnnotationCardMenu';
@@ -28,7 +29,8 @@ const InsideBoundary: React.FC<{ children: () => React.ReactNode }> = ({ childre
 const AnnotationMetadata: React.FC<
   Omit<React.ComponentProps<typeof MetadataDisplay>, 'hiddenSeeAlsoIds' | 'compact'> & { body?: unknown }
 > = ({ body, ...rest }) => {
-  const hidden = React.useMemo(() => bodyResourceIds(body), [body]);
+  const prefs = useLanguagePreferences();
+  const hidden = React.useMemo(() => bodyResourceIds(body, prefs), [body, prefs]);
   return <MetadataDisplay {...rest} hiddenSeeAlsoIds={hidden} compact />;
 };
 

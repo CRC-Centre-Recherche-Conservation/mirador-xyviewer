@@ -15,7 +15,9 @@ import type {
   XyXAxis,
   XyYAxis,
 } from '../types/xyReading';
-import type { LocalizedString } from '../types/iiif';
+import type { AnnotationBody, LocalizedString } from '../types/iiif';
+import { isChoiceBody, isDatasetBody, isManifestBody, isTextualBody } from '../types/iiif';
+import { pickChoiceItem } from './bodySelection';
 import { isValidUrl } from './security';
 
 export const XY_MAX_COLUMNS = 256;
@@ -210,11 +212,12 @@ export function parseXyReading(value: unknown): XyReading | null {
 }
 
 /**
- * http(s) ids of the resources an annotation's bodies already present: each body's own `id`
- * and the raw file (`derivedFrom`) of its reading. Plain links to them are redundant. Walks
- * every item of Choice/Composite/List/Independents, since the reader can switch between them.
+ * http(s) ids of the resources an annotation's bodies already present: the `id` of a rendered
+ * Dataset, Manifest or text and the raw file (`derivedFrom`) of a Dataset's reading. Plain links to
+ * them are redundant. Other bodies are not rendered, so a link is the only way to their file;
+ * of a Choice, only the item shown counts.
  */
-export function bodyResourceIds(body: unknown): Set<string> {
+export function bodyResourceIds(body: unknown, prefs: string[] = []): Set<string> {
   const ids = new Set<string>();
   const add = (id: unknown): void => {
     if (typeof id === 'string' && /^https?:\/\//i.test(id)) ids.add(id);
@@ -222,10 +225,11 @@ export function bodyResourceIds(body: unknown): Set<string> {
   const visit = (b: unknown, depth: number): void => {
     if (!b || typeof b !== 'object' || depth > 6) return;
     if (Array.isArray(b)) return b.forEach((x) => visit(x, depth + 1));
-    const o = b as { id?: unknown; xyReading?: unknown; items?: unknown };
+    const o = b as AnnotationBody & { id?: unknown; xyReading?: unknown };
+    if (isChoiceBody(o)) return visit(pickChoiceItem(o, prefs), depth + 1);
+    if (!isDatasetBody(o) && !isManifestBody(o) && !isTextualBody(o)) return;
     add(o.id);
-    add(parseXyReading(o.xyReading)?.derivedFrom?.id);
-    if (o.items) visit(o.items, depth + 1);
+    if (isDatasetBody(o)) add(parseXyReading(o.xyReading)?.derivedFrom?.id);
   };
   visit(body, 0);
   return ids;

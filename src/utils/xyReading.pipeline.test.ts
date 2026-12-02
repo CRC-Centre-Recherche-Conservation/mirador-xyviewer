@@ -79,20 +79,23 @@ describe('xyReading through the annotation pipeline', () => {
     expect(a.xReversed).toBeFalsy();
   });
 
-  it('collects body ids and raw-file ids, through nested Choice/Composite', () => {
+  it('collects the ids of rendered files and raw files only', () => {
     const r = { type: 'XYReading', derivedFrom: { id: 'https://h.example/raw', type: 'Dataset' } };
     const ids = bodyResourceIds([
       { id: 'https://h.example/a', type: 'Dataset', xyReading: r },
-      { type: 'Choice', items: [{ id: 'https://h.example/b' }, { type: 'Composite', items: [{ id: 'https://h.example/c' }] }] },
-      { id: 'urn:x:1' },
-      { id: 'ftp://h.example/f' },
+      { type: 'Choice', items: [{ id: 'https://h.example/b', type: 'Manifest' }, { id: 'https://h.example/c', type: 'Dataset' }] },
+      { type: 'Composite', items: [{ id: 'https://h.example/d', type: 'Dataset' }] },
+      { id: 'https://h.example/i.jpg', type: 'Image' },
+      { id: 'https://h.example/t.pdf', type: 'Text' },
+      { id: 'urn:x:1', type: 'Dataset' },
+      { id: 'ftp://h.example/f', type: 'Dataset' },
     ]);
-    expect([...ids].sort()).toEqual(['https://h.example/a', 'https://h.example/b', 'https://h.example/c', 'https://h.example/raw']);
+    expect([...ids].sort()).toEqual(['https://h.example/a', 'https://h.example/b', 'https://h.example/raw']);
     expect(bodyResourceIds(undefined).size).toBe(0);
   });
 
   it('stops walking nested items past the depth cap', () => {
-    let deep: unknown = { id: 'https://h.example/deep' };
+    let deep: unknown = { id: 'https://h.example/deep', type: 'Dataset' };
     for (let i = 0; i < 8; i++) deep = { type: 'Choice', items: [deep] };
     expect(bodyResourceIds(deep).size).toBe(0);
   });

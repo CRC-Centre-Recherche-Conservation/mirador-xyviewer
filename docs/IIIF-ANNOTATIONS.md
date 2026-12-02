@@ -202,7 +202,7 @@ section and scrolls to its card.
 | `homepage` | array | Web pages for people (reports, DOIs) |
 | `rendering` | array | Alternative representations (e.g. a downloadable raw file) |
 
-The card lists `homepage`, `rendering` and `seeAlso` entries together under "Linked resources", in that order. Entries without a valid `http(s)` URL are dropped, a URL repeated across lists appears once, and a raw file already offered as the body's download is not repeated.
+The card lists `homepage`, `rendering` and `seeAlso` entries together under "Linked resources", in that order. Entries without a valid `http(s)` URL are dropped, a URL repeated across lists appears once, and a file the card already offers (a rendered Dataset, Manifest or text body, or a raw file) is not repeated.
 
 ### Minimal Annotation
 

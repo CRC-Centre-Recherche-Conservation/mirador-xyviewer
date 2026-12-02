@@ -285,7 +285,7 @@ function webLinks(
 ): { report?: ClassificationLink; links: ClassificationLink[] } {
   const title = getLocalizedString(annotation.label, prefs);
   // A file the bodies already present (its own id or raw source) is not offered again.
-  const all = collectResourceLinks(annotation, { prefs, hidden: bodyResourceIds(annotation.body) });
+  const all = collectResourceLinks(annotation, { prefs, hidden: bodyResourceIds(annotation.body, prefs) });
 
   const reportLink =
     all.find((l) => l.source === 'homepage') ?? all.find((l) => l.source === 'seeAlso' && l.item.format === 'text/html');
