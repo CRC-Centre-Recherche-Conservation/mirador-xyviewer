@@ -41,43 +41,10 @@
       width: 100vw;
       height: 100vh;
     }
-
-    /* DevTools hint */
-    .devtools-hint {
-      position: fixed;
-      bottom: 10px;
-      left: 76px; /* clear of the workspace rail and window controls */
-      background: rgba(0, 0, 0, 0.8);
-      color: white;
-      padding: 8px 12px;
-      border-radius: 4px;
-      font-size: 12px;
-      z-index: 10000;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 0.3s;
-    }
-
-    .devtools-hint.visible {
-      opacity: 1;
-    }
   </style>
 </head>
 <body>
   <div id="mirador-container"></div>
-  <div id="devtools-hint" class="devtools-hint">
-    Open DevTools (F12) → React DevTools & Redux DevTools for debugging
-  </div>
-
   <script type="module" src="./main.tsx"></script>
-
-  <script>
-    // Show DevTools hint briefly on load
-    window.addEventListener('load', () => {
-      const hint = document.getElementById('devtools-hint');
-      hint.classList.add('visible');
-      setTimeout(() => hint.classList.remove('visible'), 5000);
-    });
-  </script>
 </body>
 </html>

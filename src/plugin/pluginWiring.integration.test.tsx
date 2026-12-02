@@ -48,7 +48,8 @@ describe('plugin wiring', () => {
   });
 
   it('the demo registers all the plugins via Mirador.viewer', async () => {
-    await import('../../demo/main');
+    const { ready } = await import('../../demo/main');
+    await ready;
     expect(viewer).toHaveBeenCalledTimes(1);
     const pluginsArg = viewer.mock.calls[0][1] as unknown[];
     // Spread of miradorImageToolsPlugin ([]) + the library plugins (metadataFiltersPlugin is spread: it is an array).
