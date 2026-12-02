@@ -275,9 +275,11 @@ Annotations are all visible at the start: the plugins set `window.highlightAllAn
 
 ## Demo
 
-> **Note:** The local demo data is currently unavailable as the database has not been deployed yet. The demo manifest references external IIIF resources that require the backend infrastructure to be set up.
+**[Open the demo](https://crc-centre-recherche-conservation.github.io/mirador-xyviewer/)**: the manuscript Avranches BM 59, in IIIF v2 and v3, with its real, public analyses from [ManuSpectrum](https://manuspectrum.huma-num.fr).
 
-For this demonstration, we are using the [ManuSpectrum](https://github.com/CRC-Centre-Recherche-Conservation/ManuSpectrum/) application, built on the Arches platform. Please note that ManuSpectrum is still under development and has not yet been deployed.
+On f. 1v, a few public resources are locked by a **simulated** sign-in, to show IIIF Auth: no account is needed. Content Search is simulated too. Both run in a service worker (`demo/public/demo-sw.js`).
+
+To run it locally:
 
 ```bash
 npm run dev:demo
