@@ -487,3 +487,24 @@ describe('silent session reuse', () => {
     expect(acquire).not.toHaveBeenCalled();
   });
 });
+
+describe('pages embedded in a manifest', () => {
+  const filled = { items: [{ id: 'a1', type: 'Annotation' }] };
+
+  it('never re-requests one, since a refetch would drop its annotations', async () => {
+    const h = setup();
+    h.respond(PAGE, filled);
+    h.set({ accessTokens: withToken('TKN') });
+    await flush();
+    expect(requests(h.dispatched)).toHaveLength(0);
+  });
+
+  it('still re-requests a page that was fetched', async () => {
+    const h = setup();
+    h.store.dispatch({ type: 'REQUEST_ANNOTATION', targetId: 'canvas-1', annotationId: PAGE });
+    h.respond(PAGE, filled);
+    h.set({ accessTokens: withToken('TKN') });
+    await flush();
+    expect(requests(h.dispatched)).toHaveLength(2); // the fetch itself, then one refetch
+  });
+});

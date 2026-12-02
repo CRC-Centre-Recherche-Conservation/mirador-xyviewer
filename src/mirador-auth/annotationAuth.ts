@@ -145,6 +145,8 @@ export function wireMiradorAnnotationAuth(
   /** `target|url|token` already re-requested: at most once per token. */
   const refetched = new Set<string>();
   const silentTried = new Set<string>();
+  /** `target|url` pairs seen being fetched; a page embedded in a manifest never is. */
+  const fetched = new Set<string>();
 
   const isAnnotationFetch = (state: unknown, url: string): boolean =>
     pagesOf(state).some(([, pageUrl, entry]) => pageUrl === url && entry.isFetching === true);
@@ -210,7 +212,10 @@ export function wireMiradorAnnotationAuth(
     ensureRegistered(state);
 
     for (const [targetId, url, entry] of pagesOf(state)) {
-      if (entry.isFetching) continue;
+      if (entry.isFetching) {
+        fetched.add(`${targetId}\0${url}`);
+        continue;
+      }
       const json = entry.json as { service?: unknown } | undefined;
       if (json && typeof json === 'object' && json.service) declared.set(url, json.service);
 
@@ -231,7 +236,9 @@ export function wireMiradorAnnotationAuth(
       if (gates.isBlocked(url)) continue;
       const token = gates.tokenFor(state, url, declared.get(url));
       // A usable token we did not send with the stored response: fetch again, once per token.
-      if (usable(url, token) && sent.get(url) !== token) tryRefetch(targetId, url, token);
+      // A refetch clears the stored page, so never risk annotations that did not come from the network.
+      const replaceable = fetched.has(`${targetId}\0${url}`) || !hasAnnotations(json);
+      if (replaceable && usable(url, token) && sent.get(url) !== token) tryRefetch(targetId, url, token);
 
       // Only a page we may send a token to can drive a silent session check.
       if (silent && json?.service && gates.trustedAndSecure(url)) {
